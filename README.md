@@ -13,7 +13,7 @@ at 2 Mbps. Contains no Sega code. English summary at the bottom.*
 |---|---|---|
 | ぷよぷよSUN (puyosun) | 837-11124 (マスクROM×8 + EPROM) | MAME 9/9 ファイル CRC 一致 |
 | プリント倶楽部2 '97 Winter (prc297wi) | 837-12765-12 (LH28F016 フラッシュ×11) | MAME 11/11 ファイル CRC 一致 |
-| デカスリート (decathlto) | 315-5838 圧縮チップ搭載 | IC13/IC3/IC5 一致。IC2/4/6 は末尾の 315-5838 レジスタ位置のみ不一致（実機でも ROM が隠される領域） |
+| デカスリート (decathlto) | 315-5838 圧縮チップ搭載 | 6 枚中 5 枚一致（IC2/IC4 は `--fix-5838` で末尾 16 バイトの埋め草を延長して一致）。IC6 は末尾 16 バイトがチップに隠され実データのため補完不可 |
 
 ## 必要なもの
 
@@ -28,8 +28,8 @@ at 2 Mbps. Contains no Sega code. English summary at the bottom.*
 1. **自分の BIOS を保管する**：IC8 を抜き、ROM ライタで読んで保存（元に戻すときに使う）。
 2. **ファームを焼く**：`firmware/prebuilt/stv_dumper_sa1_fast_27c4002.bin` をそのまま EPROM に焼く
    （バイトスワップ不要。ライタの読み出し順＝ファイルの順）。IC8 に差す。
-3. **RP2040-Zero を用意**：Arduino IDE（Earle Philhower の RP2040 ボードパッケージ、ボード "Waveshare RP2040 Zero"）で
-   `rp2040/rp2040_zero_bridge.ino` を書き込む。
+3. **RP2040-Zero を用意**：BOOT ボタンを押しながら USB 接続 → 現れる `RPI-RP2` ドライブに
+   `rp2040/stv_uart_bridge.uf2` をコピーするだけ（Arduino IDE 不要。IDE 派は `rp2040_zero_bridge.ino` でも可）。
 4. **配線**（下図）：
    ```
    CN18 pin1 (TX+) ──[1kΩ]──┬── RP2040-Zero GP1
@@ -66,7 +66,9 @@ receiver/
   stv_receive.py   受信・検証・MAME 形式分割・CRC 照合
   romdiff.py       2 ファイルの差分範囲表示
 rp2040/
-  rp2040_zero_bridge.ino   2,000,000bps UART → USB CDC ブリッジ
+  stv_uart_bridge.uf2      RP2040-Zero に USB ドライブ経由でコピーするだけのブリッジ（LED 青=待機/緑=受信中）
+  pico-sdk-src/            その UF2 のソース（pico-sdk）
+  rp2040_zero_bridge.ino   Arduino IDE 派向けの同等スケッチ
 legacy/epr17740-hook/      純正 EPR-17740 にフックする旧方式（自分の BIOS から生成。通常は不要）
 docs/
   index.html       解説ページ（配線図・手順・技術メモ）
@@ -93,7 +95,8 @@ C は sh4 用 gcc で `-mb -m4-nofpu` で生成し、`sh-elf-as --isa=sh2` で S
 
 ## 既知の制限
 
-- **315-5838 搭載カート**（デカスリート等）：各 8MB バンク末尾の 0x7FFFF8〜 がチップのレジスタに隠され、ROM 本来の値が読めません。
+- **315-5838 搭載カート**（デカスリート等）：各 8MB バンクの末尾 16 バイト (0x7FFFF0〜0x7FFFFF) がチップのレジスタに置き換わり、ROM 本来の値が読めません。
+  その 16 バイトの手前が埋め草パターン（"SEGA" 繰り返し等）なら `--split ... --fix-5838` でパターンを延長でき、デカスリートの IC2/IC4 はこれで MAME と一致しました。実データが入っている IC6 は補完できません。
 - 保護チップ (317-xxxx) 搭載カートは ROM 自体は読めますが、動作にはチップのエミュレーションが必要です。
 - 速度は約 64KB/s（48MB で 13 分）。改善予定。
 - ST-V 以外（サターン本体）では動きません。カートエッジ信号表はサターン用変換基板の設計資料として docs に収録。
@@ -106,10 +109,10 @@ MAME プロジェクト（stv.cpp / 315_5649.cpp の資料）。
 
 Burn `firmware/prebuilt/stv_dumper_sa1_fast_27c4002.bin` to a 27C4002-class EPROM and put it in the ST-V BIOS
 socket (IC8, keep your original!). Wire CN18 pin1 → 1kΩ → RP2040-Zero GP1, GP1 → 2kΩ → GND, CN18 pin3 → GND;
-flash `rp2040/rp2040_zero_bridge.ino`. Run `python receiver/stv_receive.py COMx -o out`, power on the ST-V;
+copy `rp2040/stv_uart_bridge.uf2` to the RP2040-Zero (hold BOOT, plug USB, drop the file on `RPI-RP2`). Run `python receiver/stv_receive.py COMx -o out`, power on the ST-V;
 ~13 min later you have `cs0.bin` (A-bus 0x02000000-0x03FFFFFF) and `cs1.bin` (0x04000000-0x04FFFFFF).
 `--split <mame set> --mame stv.cpp` splits into MAME files and checks CRC32. The firmware contains no Sega code:
 it does its own cache/BSC/SCU/SMPC init (mirroring what the real BIOS does), parks the slave SH-2, copies itself
 to work RAM and streams the cartridge through the 315-5649's RS-422 channel (TXD1 is the transmit trigger;
 TXD2 alone does not transmit on real hardware). Verified: Puyo Puyo Sun (9/9), Print Club 2 '97 Winter (11/11).
-Carts with the 315-5838 compression chip have the chip's register window at the end of each 8MB bank (0x7FFFF8-) masked.
+Carts with the 315-5838 compression chip return the chip's registers instead of ROM for the last 16 bytes of each 8MB bank; `--fix-5838` extends a surrounding filler pattern over that window where possible.

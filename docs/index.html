@@ -55,7 +55,7 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <tr><th>カートリッジ</th><th>ROM BD</th><th>結果</th></tr>
 <tr><td>ぷよぷよSUN</td><td>837-11124（32Mbit マスクROM×8 + 27C040）</td><td class="ok">MAME puyosun 9/9 一致</td></tr>
 <tr><td>プリント倶楽部2 '97 Winter</td><td>837-12765-12（LH28F016 フラッシュ×11）</td><td class="ok">MAME prc297wi 11/11 一致</td></tr>
-<tr><td>デカスリート</td><td>315-5838 圧縮チップ搭載</td><td><span class="ok">IC13/3/5 一致</span>、<span class="ng">IC2/4/6</span> は末尾のチップレジスタ位置のみ不一致</td></tr>
+<tr><td>デカスリート</td><td>315-5838 圧縮チップ搭載</td><td><span class="ok">6 枚中 5 枚一致</span>（IC2/IC4 は <code>--fix-5838</code> で補完）、<span class="ng">IC6</span> は末尾 16 バイトがチップに隠され補完不可</td></tr>
 </table>
 </div>
 
@@ -78,7 +78,7 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <li><strong>RP2040-Zero</strong>（Waveshare または互換品）。FT232R などの USB シリアルは 2 Mbps で取りこぼすため不可</li>
 <li>抵抗 <strong>1kΩ</strong> と <strong>2kΩ</strong>（RS-422 の 5V 出力を 3.3V に分圧）</li>
 <li>CN18 用 JST NH 6P ハウジング＋コンタクト、またはジャンパ線</li>
-<li>Python 3 と pyserial（<code>pip install pyserial</code>）が入った PC。Arduino IDE（RP2040 書き込み用、1 回だけ）</li>
+<li>Python 3 と pyserial（<code>pip install pyserial</code>）が入った PC</li>
 </ul>
 
 <h2 id="wiring">2. 配線</h2>
@@ -133,7 +133,7 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <ol>
 <li><strong>自分の BIOS を保管</strong>：電源を切って IC8 を抜き、ROM ライタで読んでファイル保存。元に戻すとき必要です。</li>
 <li><strong>ファームを焼く</strong>：<code>firmware/prebuilt/stv_dumper_sa1_fast_27c4002.bin</code> をそのまま EPROM に焼きます（バイトスワップ不要）。IC8 に向きを合わせて差します（切り欠き位置は元の ROM と同じ）。</li>
-<li><strong>RP2040-Zero</strong>：Arduino IDE に Earle Philhower の「Raspberry Pi Pico/RP2040」ボードパッケージを入れ、ボード「Waveshare RP2040 Zero」で <code>rp2040/rp2040_zero_bridge.ino</code> を書き込みます。</li>
+<li><strong>RP2040-Zero</strong>：BOOT ボタンを押したまま USB を PC につなぐと <code>RPI-RP2</code> という USB ドライブが現れるので、<code>rp2040/stv_uart_bridge.uf2</code> をコピーします。自動で再起動して COM ポートになります（LED 青＝待機、緑＝受信中）。Arduino IDE は不要です（IDE 派向けに <code>rp2040_zero_bridge.ino</code> も同梱）。</li>
 <li><strong>配線</strong>して、RP2040-Zero を PC に USB 接続。デバイスマネージャーで COM 番号を確認。</li>
 <li><strong>受信開始</strong>（ST-V の電源はまだ入れない）：
 <pre><code>python receiver/stv_receive.py COM9 -o mygame</code></pre>
@@ -190,11 +190,11 @@ python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp</code><
 'STVE'                                        1 周終了</code></pre>
 <p>受信側はチェックサムで壊れたブロックを捨て、次の周回で埋めます。ビット化けに対して再送要求なしで収束するので、片方向通信で済みます。</p>
 <h3>受信側</h3>
-<p>RP2040-Zero は UART0 (GP1, 2,000,000bps) を USB CDC へ素通しするだけ。PC の <code>stv_receive.py</code> がブロックを組み立てます。</p>
+<p>RP2040-Zero は UART0 (GP1, 2,000,000bps) を割り込みで 64KB のリングバッファに受け、USB CDC へ素通しするだけ。PC の <code>stv_receive.py</code> がブロックを組み立てます。</p>
 
 <h2 id="limits">8. 制限事項</h2>
 <ul>
-<li><strong>315-5838 搭載カート</strong>（デカスリート等）：チップのレジスタが各 8MB バンク末尾（A-bus 0x027FFFF8 / 0x02FFFFF8 / 0x037FFFF8〜）に重なり、その位置の ROM 本来の値は読めません。実測でも IC2/IC4/IC6 だけがこの理由で不一致になりました。</li>
+<li><strong>315-5838 搭載カート</strong>（デカスリート等）：各 8MB バンクの末尾 16 バイト（A-bus 0x027FFFF0 / 0x02FFFFF0 / 0x037FFFF0〜）がチップのレジスタに置き換わり、ROM 本来の値は読めません。ダンプを見るとその 16 バイトだけ周囲と無関係な値になっています。手前が埋め草パターン（"SEGA" の繰り返し等）なら <code>--split ... --fix-5838</code> でパターンを延長でき、デカスリートの IC2/IC4 はこれで MAME と一致しました。実データが入っている IC6 は補完できず、そこだけ NG になります。</li>
 <li>保護チップ (317-xxxx) 搭載カートの ROM は読めますが、動作にはチップのエミュレーションが別途必要です。</li>
 <li>カート上の EEPROM (AT28C16 等、設定保存用) はカートのアドレス空間外なので対象外です。</li>
 <li>速度は約 64KB/s（48MB で約 13 分）。</li>

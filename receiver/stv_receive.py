@@ -163,7 +163,16 @@ def receive(port, outdir, baud=115200):
     if missing: print('MISSING %d blocks (leave the board running and start again to fill them)' % len(missing))
     return img
 
-def split(outdir, layout, mame=None):
+def fix_5838_tail(data):
+    """Carts with the 315-5838 chip return the chip's registers instead of ROM for the last 16 bytes
+    of each 8MB bank. If the bytes just before that window are a repeating 4-byte filler pattern,
+    extend the pattern over the window. Returns (data, True) when a fix was applied."""
+    W = 16; pat = data[-W-4:-W]
+    if len(data) < 128 or data[-W-64:-W] != pat * 16: return data, False
+    if data[-W:] == pat * (W // 4): return data, False
+    return data[:-W] + pat * (W // 4), True
+
+def split(outdir, layout, mame=None, fix5838=False):
     cs0 = open(os.path.join(outdir, 'cs0.bin'), 'rb').read()
     cs1 = open(os.path.join(outdir, 'cs1.bin'), 'rb').read()
     ok = True
@@ -177,11 +186,15 @@ def split(outdir, layout, mame=None):
             data = swap16(raw)        # MAME ROM_LOAD16_WORD_SWAP file order
         else:
             data = raw                # ROM_LOAD: plain big-endian order
+        note = ''
+        if fix5838 and crc(data) != want:
+            data, fixed = fix_5838_tail(data)
+            if fixed: note = '  [last 16 bytes filled with surrounding pattern]'
         got = crc(data)
         st = 'OK ' if got == want else 'NG '
         ok &= (got == want)
         open(os.path.join(outdir, name), 'wb').write(data)
-        print('%s %-18s cs%d +%07X %7dKB crc32 %08x (mame %08x)' % (st, name, cs, off, size // 1024, got, want))
+        print('%s %-18s cs%d +%07X %7dKB crc32 %08x (mame %08x)%s' % (st, name, cs, off, size // 1024, got, want, note))
     print('ALL MATCH' if ok else 'mismatch: check connections / try the safe BIOS')
 
 def report(outdir):
@@ -200,7 +213,8 @@ if __name__ == '__main__':
     ap.add_argument('--split', metavar='SET', help='split into MAME files and verify (built-in: %s)' % ', '.join(LAYOUTS))
     ap.add_argument('--mame', metavar='STV_CPP', help='take ROM names/CRCs for SET from this MAME stv.cpp (any set, e.g. pclub2)')
     ap.add_argument('--report', action='store_true', help='print 4MB-chunk report')
+    ap.add_argument('--fix-5838', action='store_true', help='315-5838 carts: extend a filler pattern over the 16-byte register window at the end of a ROM')
     a = ap.parse_args()
     if a.port: receive(a.port, a.out)
-    if a.split: split(a.out, a.split, a.mame)
+    if a.split: split(a.out, a.split, a.mame, a.fix_5838)
     if a.report or (not a.port and not a.split): report(a.out)
