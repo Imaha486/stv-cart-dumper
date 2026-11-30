@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+ST-V cartridge dump receiver  (for stv_dumpbios_*_27c4002.bin + RP2040-Zero UART bridge)
+
+usage:
+  python stv_receive.py COM9                 # receive to ./dump/
+  python stv_receive.py COM9 -o puyosun      # output folder
+  python stv_receive.py --split puyosun      # only split/verify an existing dump (no serial)
+
+Block format (big-endian, sent by the dump BIOS at 2,000,000 bps 8N1):
+  'STVD' addr(4) len(4) data(len) sum(4)     sum = 32-bit sum of all 16-bit words in data
+  'STVE'                                      end of one full pass (BIOS repeats forever)
+Received image addresses: CS0 = 0x22000000-0x23FFFFFF (32MB) -> cs0.bin
+                          CS1 = 0x24000000-0x24FFFFFF (16MB) -> cs1.bin
+Address = ST-V A-bus address | 0x20000000 (cache-through). cs0.bin offset 0 = A-bus 0x02000000.
+"""
+import sys, os, time, struct, zlib, argparse
+
+CS0_BASE, CS0_SIZE = 0x22000000, 0x02000000
+CS1_BASE, CS1_SIZE = 0x24000000, 0x01000000
+BLOCK = 0x10000
+
+# MAME layouts: (filename, cs, offset, size, mode, crc32)
+#   mode 'w' = 16-bit ROM (file = byte-swapped vs. received stream? no: MAME ROM_LOAD16_WORD_SWAP
+#              files are little-endian word images; our stream is big-endian SH-2 order -> swap)
+#   mode 'b' = 8-bit ROM on odd bytes (ROM_LOAD16_BYTE, skip 1)
+LAYOUTS = {
+    'puyosun': [
+        # names as in MAME src/mame/sega/stv.cpp
+        ('epr19531.13', 0, 0x0000000, 0x080000, 'b', 0xac81024f),
+        ('mpr19533.2',  0, 0x0400000, 0x400000, 'w', 0x17ec54ba),
+        ('mpr19534.3',  0, 0x0800000, 0x400000, 'w', 0x820e4781),
+        ('mpr19535.4',  0, 0x0C00000, 0x400000, 'w', 0x94fadfa4),
+        ('mpr19536.5',  0, 0x1000000, 0x400000, 'w', 0x5765bc9c),
+        ('mpr19537.6',  0, 0x1400000, 0x400000, 'w', 0x8b736686),
+        ('mpr19532.1',  0, 0x1800000, 0x400000, 'w', 0x985f0c9d),
+        ('mpr19538.8',  0, 0x1C00000, 0x400000, 'w', 0x915a723e),
+        ('mpr19539.9',  1, 0x0000000, 0x400000, 'w', 0x72a297e5),
+    ],
+}
+
+def crc(b): return zlib.crc32(b) & 0xffffffff
+
+def layout_from_mame(path, setname):
+    """parse ROM_START(setname) ... ROM_END from MAME stv.cpp -> layout list"""
+    import re
+    src = open(path, encoding='utf-8', errors='replace').read()
+    m = re.search(r'ROM_START\(\s*%s\s*\)(.*?)ROM_END' % re.escape(setname), src, re.S)
+    if not m: raise SystemExit('set %s not found in %s' % (setname, path))
+    body = m.group(1)
+    # only the "cart" region
+    cart = re.search(r'ROM_REGION32_BE\(\s*0x[0-9a-fA-F]+\s*,\s*"cart".*?(?=ROM_REGION|$)', body, re.S)
+    body = cart.group(0) if cart else body
+    lay = []
+    for mm in re.finditer(r'(ROM_LOAD16_WORD_SWAP|ROM_LOAD16_BYTE|ROM_LOAD)\(\s*"([^"]+)"\s*,\s*0x([0-9a-fA-F]+)\s*,\s*0x([0-9a-fA-F]+)\s*,\s*CRC\(([0-9a-fA-F]+)\)', body):
+        kind, name, off, size, c = mm.groups(); off = int(off, 16); size = int(size, 16); c = int(c, 16)
+        if kind == 'ROM_LOAD16_BYTE': mode = 'b'; off &= ~1
+        elif kind == 'ROM_LOAD16_WORD_SWAP': mode = 'w'
+        else: mode = 'r'
+        cs = 1 if off >= CS0_SIZE else 0
+        lay.append((name, cs, off - (CS0_SIZE if cs else 0), size, mode, c))
+    if not lay: raise SystemExit('no cart ROMs found for %s' % setname)
+    return lay
+
+def swap16(b):
+    out = bytearray(len(b)); out[0::2] = b[1::2]; out[1::2] = b[0::2]; return bytes(out)
+
+class Image:
+    def __init__(self, outdir):
+        self.outdir = outdir
+        os.makedirs(outdir, exist_ok=True)
+        self.cs0 = bytearray(b'\xff' * CS0_SIZE)
+        self.cs1 = bytearray(b'\xff' * CS1_SIZE)
+        self.have = set()
+        self.total = (CS0_SIZE + CS1_SIZE) // BLOCK
+        self.bad = 0
+    def put(self, addr, data):
+        if CS0_BASE <= addr < CS0_BASE + CS0_SIZE:
+            o = addr - CS0_BASE; self.cs0[o:o+len(data)] = data
+        elif CS1_BASE <= addr < CS1_BASE + CS1_SIZE:
+            o = addr - CS1_BASE; self.cs1[o:o+len(data)] = data
+        else:
+            return False
+        self.have.add(addr); return True
+    def in_range(self, addr):
+        return CS0_BASE <= addr < CS0_BASE + CS0_SIZE or CS1_BASE <= addr < CS1_BASE + CS1_SIZE
+    def complete(self): return len(self.have) >= self.total
+    def save(self):
+        open(os.path.join(self.outdir, 'cs0.bin'), 'wb').write(self.cs0)
+        open(os.path.join(self.outdir, 'cs1.bin'), 'wb').write(self.cs1)
+        missing = []
+        for a in range(CS0_BASE, CS0_BASE + CS0_SIZE, BLOCK):
+            if a not in self.have: missing.append(a)
+        for a in range(CS1_BASE, CS1_BASE + CS1_SIZE, BLOCK):
+            if a not in self.have: missing.append(a)
+        with open(os.path.join(self.outdir, 'status.txt'), 'w') as f:
+            f.write('blocks ok: %d / %d   bad blocks seen: %d\n' % (len(self.have), self.total, self.bad))
+            f.write('cs0.bin crc32 %08x\ncs1.bin crc32 %08x\n' % (crc(self.cs0), crc(self.cs1)))
+            if missing: f.write('missing: ' + ' '.join('%08X' % a for a in missing) + '\n')
+        return missing
+
+def receive(port, outdir, baud=115200):
+    import serial  # pip install pyserial
+    img = Image(outdir)
+    ser = serial.Serial(port, baud, timeout=1)
+    print('listening on %s ... (power-cycle / reset the ST-V now if nothing arrives)' % port)
+    buf = bytearray(); t0 = time.time(); last = 0; lastsave = time.time(); passes = 0
+    nbytes = 0; lastshow = 0; rawf = open(os.path.join(outdir, 'raw_head.bin'), 'wb'); rawleft = 1 << 20
+    try:
+        while not img.complete():
+            chunk = ser.read(65536)
+            if chunk:
+                buf += chunk; nbytes += len(chunk)
+                if rawleft > 0: rawf.write(chunk[:rawleft]); rawleft -= len(chunk)
+            # parse as many blocks as possible
+            while True:
+                i = buf.find(b'STV')
+                if i < 0:
+                    if len(buf) > 2: buf = buf[-2:]
+                    break
+                if i > 0:
+                    txt = bytes(buf[:i])
+                    if all(32 <= c < 127 or c in (10, 13) for c in txt):
+                        sys.stdout.write(txt.decode('ascii')); sys.stdout.flush()
+                    del buf[:i]
+                if len(buf) < 4: break
+                tag = buf[3:4]
+                if tag == b'E':
+                    passes += 1; del buf[:4]
+                    print('\n-- end of pass %d: %d/%d blocks, %d bad' % (passes, len(img.have), img.total, img.bad))
+                    continue
+                if tag != b'D':
+                    del buf[:3]; continue
+                if len(buf) < 12: break
+                addr, ln = struct.unpack('>II', buf[4:12])
+                if ln == 0 or ln > 0x100000 or (ln & 1):
+                    del buf[:3]; continue
+                if len(buf) < 12 + ln + 4: break
+                data = bytes(buf[12:12+ln]); (sumrx,) = struct.unpack('>I', buf[12+ln:16+ln])
+                s = 0
+                for (w,) in struct.iter_unpack('>H', data): s += w
+                if (s & 0xffffffff) == sumrx and img.put(addr, data):
+                    del buf[:16+ln]
+                else:
+                    if img.in_range(addr): img.bad += 1
+                    del buf[:3]
+            n = len(img.have)
+            if n != last or time.time() - lastshow > 0.5:
+                el = time.time() - t0
+                rate = nbytes / el / 1024 if el > 0 else 0
+                sys.stdout.write('\r[%5d/%5d blocks] rx %8d bytes %6.1f KB/s  bad=%d  %4.0fs   ' % (n, img.total, nbytes, rate, img.bad, el)); sys.stdout.flush()
+                last = n; lastshow = time.time()
+                if time.time() - lastsave > 30:
+                    img.save(); lastsave = time.time()
+    except KeyboardInterrupt:
+        print('\ninterrupted')
+    rawf.close()
+    head = open(os.path.join(outdir, 'raw_head.bin'), 'rb').read(64)
+    print('\nfirst bytes: ' + head.hex(' ') + '\n  as text: ' + ''.join(chr(c) if 32 <= c < 127 else '.' for c in head))
+    missing = img.save()
+    print('\nsaved to %s/  (%d/%d blocks, %d bad)' % (outdir, len(img.have), img.total, img.bad))
+    if missing: print('MISSING %d blocks (leave the board running and start again to fill them)' % len(missing))
+    return img
+
+def split(outdir, layout, mame=None):
+    cs0 = open(os.path.join(outdir, 'cs0.bin'), 'rb').read()
+    cs1 = open(os.path.join(outdir, 'cs1.bin'), 'rb').read()
+    ok = True
+    lay = layout_from_mame(mame, layout) if mame else LAYOUTS[layout]
+    for name, cs, off, size, mode, want in lay:
+        src = cs1 if cs else cs0
+        raw = src[off:off+size*(2 if mode == 'b' else 1)]
+        if mode == 'b':
+            data = raw[1::2]          # 8-bit ROM appears on odd bytes (D7-D0)
+        elif mode == 'w':
+            data = swap16(raw)        # MAME ROM_LOAD16_WORD_SWAP file order
+        else:
+            data = raw                # ROM_LOAD: plain big-endian order
+        got = crc(data)
+        st = 'OK ' if got == want else 'NG '
+        ok &= (got == want)
+        open(os.path.join(outdir, name), 'wb').write(data)
+        print('%s %-18s cs%d +%07X %7dKB crc32 %08x (mame %08x)' % (st, name, cs, off, size // 1024, got, want))
+    print('ALL MATCH' if ok else 'mismatch: check connections / try the safe BIOS')
+
+def report(outdir):
+    """generic 4MB-chunk report for unknown carts"""
+    for n in ('cs0.bin', 'cs1.bin'):
+        d = open(os.path.join(outdir, n), 'rb').read()
+        for o in range(0, len(d), 0x400000):
+            c = d[o:o+0x400000]
+            kind = 'empty(FF)' if c.count(0xff) == len(c) else ('empty(00)' if c.count(0) == len(c) else 'data')
+            print('%s +%07X %s crc32(swapped) %08x' % (n, o, kind, crc(swap16(c))))
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('port', nargs='?', help='serial port of the RP2040-Zero (e.g. COM9)')
+    ap.add_argument('-o', '--out', default='dump')
+    ap.add_argument('--split', metavar='SET', help='split into MAME files and verify (built-in: %s)' % ', '.join(LAYOUTS))
+    ap.add_argument('--mame', metavar='STV_CPP', help='take ROM names/CRCs for SET from this MAME stv.cpp (any set, e.g. pclub2)')
+    ap.add_argument('--report', action='store_true', help='print 4MB-chunk report')
+    a = ap.parse_args()
+    if a.port: receive(a.port, a.out)
+    if a.split: split(a.out, a.split, a.mame)
+    if a.report or (not a.port and not a.split): report(a.out)

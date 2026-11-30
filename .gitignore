@@ -1,0 +1,7 @@
+*.elf
+*.o
+*.s
+dump.bin
+rom.bin
+__pycache__/
+dump/

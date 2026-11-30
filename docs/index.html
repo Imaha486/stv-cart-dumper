@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ST-V Cart Dumper</title>
+<meta name="description" content="セガ ST-V カートリッジを BIOS ROM 差し替えと RP2040-Zero だけで非破壊ダンプする方法">
+<style>
+:root{--bg:#f6f4ee;--fg:#1d1d1b;--mute:#6b675e;--acc:#b5361b;--acc2:#1f6f8b;--card:#fffdf8;--line:#ddd7c8;--code:#eeeae0;--ok:#2d7a3a;--ng:#b5361b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8e6df;--mute:#9b978c;--acc:#ff8a65;--acc2:#6cc3dd;--card:#1e2126;--line:#33373d;--code:#262a30;--ok:#6fcf7f;--ng:#ff8a65}}
+:root[data-theme="dark"]{--bg:#15171a;--fg:#e8e6df;--mute:#9b978c;--acc:#ff8a65;--acc2:#6cc3dd;--card:#1e2126;--line:#33373d;--code:#262a30;--ok:#6fcf7f;--ng:#ff8a65}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 -apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:880px;margin:0 auto;padding:32px 16px 80px}
+h1{font-size:2rem;line-height:1.25;margin:0 0 8px;letter-spacing:-.01em}
+h1 small{display:block;font-size:1rem;color:var(--mute);font-weight:400;margin-top:6px}
+h2{font-size:1.35rem;margin:56px 0 12px;padding-top:16px;border-top:2px solid var(--acc);color:var(--acc)}
+h3{font-size:1.05rem;margin:28px 0 8px}
+p{margin:0 0 14px}
+.lead{font-size:1.1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:16px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.93rem}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+code,pre{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:.9em}
+code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0}
+ol li,ul li{margin:4px 0}
+.ok{color:var(--ok);font-weight:600}.ng{color:var(--ng);font-weight:600}
+.warn{border-left:4px solid var(--acc);padding-left:12px;color:var(--fg)}
+figure{margin:20px 0}figcaption{font-size:.88rem;color:var(--mute);margin-top:6px}
+svg text{font-family:ui-monospace,Consolas,monospace;font-size:12px;fill:var(--fg)}
+svg .lbl{font-size:11px;fill:var(--mute)}
+svg .wire{stroke:var(--fg);stroke-width:2;fill:none}
+svg .box{fill:var(--card);stroke:var(--fg);stroke-width:1.5}
+svg .res{fill:var(--card);stroke:var(--acc);stroke-width:2}
+svg .gnd{stroke:var(--fg);stroke-width:2}
+.toc{columns:2;font-size:.95rem}@media(max-width:600px){.toc{columns:1}}
+a{color:var(--acc2)}
+footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+<main>
+<h1>ST-V Cart Dumper<small>セガ ST-V カートリッジ非破壊ダンパー — BIOS ROM 1 個と RP2040-Zero だけで吸い出す</small></h1>
+
+<p class="lead">ST-V のカートリッジは ROM がはんだ付けの SOP で、従来は剥がして読むしかありませんでした。
+このツールは <strong>マザーボードの BIOS EPROM (IC8) をダンプ専用ファームに差し替え</strong>、ST-V 自身の SH-2 にカートを読ませて、
+基板上のシリアルポート <strong>CN18</strong> から 2 Mbps で PC に流します。カートには一切手を加えません。</p>
+
+<div class="card">
+<strong>実績</strong>
+<table>
+<tr><th>カートリッジ</th><th>ROM BD</th><th>結果</th></tr>
+<tr><td>ぷよぷよSUN</td><td>837-11124（32Mbit マスクROM×8 + 27C040）</td><td class="ok">MAME puyosun 9/9 一致</td></tr>
+<tr><td>プリント倶楽部2 '97 Winter</td><td>837-12765-12（LH28F016 フラッシュ×11）</td><td class="ok">MAME prc297wi 11/11 一致</td></tr>
+<tr><td>デカスリート</td><td>315-5838 圧縮チップ搭載</td><td><span class="ok">IC13/3/5 一致</span>、<span class="ng">IC2/4/6</span> は末尾のチップレジスタ位置のみ不一致</td></tr>
+</table>
+</div>
+
+<nav class="card toc">
+<a href="#parts">1. 必要なもの</a><br>
+<a href="#wiring">2. 配線</a><br>
+<a href="#steps">3. 手順</a><br>
+<a href="#screen">4. 画面の見方</a><br>
+<a href="#verify">5. MAME との照合</a><br>
+<a href="#trouble">6. うまくいかないとき</a><br>
+<a href="#how">7. しくみ</a><br>
+<a href="#limits">8. 制限事項</a><br>
+<a href="#findings">9. 技術メモ（実測で分かったこと）</a>
+</nav>
+
+<h2 id="parts">1. 必要なもの</h2>
+<ul>
+<li><strong>ST-V マザーボード</strong>（BIOS IC8 がソケットのもの。171-6847C で確認）</li>
+<li><strong>ROM ライタ</strong>（XGecu T48 で確認。27C4002 を扱えるものなら可）と <strong>27C4002 / 27C240 互換 EPROM</strong>（4Mbit, 256K×16, DIP40）。M27C4002-10F1 で動作確認。UV 消去型なら消して再利用可</li>
+<li><strong>RP2040-Zero</strong>（Waveshare または互換品）。FT232R などの USB シリアルは 2 Mbps で取りこぼすため不可</li>
+<li>抵抗 <strong>1kΩ</strong> と <strong>2kΩ</strong>（RS-422 の 5V 出力を 3.3V に分圧）</li>
+<li>CN18 用 JST NH 6P ハウジング＋コンタクト、またはジャンパ線</li>
+<li>Python 3 と pyserial（<code>pip install pyserial</code>）が入った PC。Arduino IDE（RP2040 書き込み用、1 回だけ）</li>
+</ul>
+
+<h2 id="wiring">2. 配線</h2>
+<figure>
+<svg viewBox="0 0 820 300" width="100%" role="img" aria-label="CN18 から分圧抵抗を経て RP2040-Zero GP1 へ接続する配線図">
+  <!-- ST-V CN18 -->
+  <rect class="box" x="20" y="40" width="180" height="200" rx="8"/>
+  <text x="110" y="64" text-anchor="middle" font-weight="bold">ST-V  CN18 (JST NH 6P)</text>
+  <g>
+    <text x="40" y="96">1  TX+ (SN75179 Y)</text>
+    <text x="40" y="120">2  TX−</text>
+    <text x="40" y="144">3  GND</text>
+    <text x="40" y="168">4  GND</text>
+    <text x="40" y="192">5  RX−</text>
+    <text x="40" y="216">6  RX+</text>
+  </g>
+  <circle cx="200" cy="92" r="4" fill="var(--acc)"/>
+  <circle cx="200" cy="140" r="4" fill="var(--fg)"/>
+  <!-- TX+ wire to R1 -->
+  <path class="wire" d="M204 92 H300"/>
+  <rect class="res" x="300" y="80" width="80" height="24" rx="4"/>
+  <text x="340" y="97" text-anchor="middle">1 kΩ</text>
+  <path class="wire" d="M380 92 H560"/>
+  <circle cx="460" cy="92" r="4" fill="var(--fg)"/>
+  <!-- R2 to GND -->
+  <path class="wire" d="M460 92 V150"/>
+  <rect class="res" x="448" y="150" width="24" height="70" rx="4"/>
+  <text x="490" y="190">2 kΩ</text>
+  <path class="wire" d="M460 220 V250"/>
+  <path class="gnd" d="M440 250 H480 M447 258 H473 M454 266 H466"/>
+  <!-- GND wire -->
+  <path class="wire" d="M204 140 H260 V250 H440"/>
+  <path class="wire" d="M480 250 H600 V190 H560"/>
+  <!-- RP2040-Zero -->
+  <rect class="box" x="560" y="40" width="230" height="200" rx="8"/>
+  <text x="675" y="64" text-anchor="middle" font-weight="bold">RP2040-Zero</text>
+  <circle cx="560" cy="92" r="4" fill="var(--acc)"/>
+  <text x="575" y="96">GP1  (UART0 RX)</text>
+  <circle cx="560" cy="190" r="4" fill="var(--fg)"/>
+  <text x="575" y="194">GND</text>
+  <text x="575" y="140" class="lbl">USB-C → PC（電源もここから）</text>
+  <text x="575" y="226" class="lbl">GP0 / 3V3 / 5V は未使用</text>
+  <!-- node voltage label -->
+  <text x="420" y="80" class="lbl" text-anchor="middle">≈3.3 V</text>
+  <text x="250" y="80" class="lbl" text-anchor="middle">≈5 V</text>
+</svg>
+<figcaption>CN18 pin1 (TX+) → 1kΩ → RP2040-Zero GP1、GP1 → 2kΩ → GND、CN18 pin3 → RP2040-Zero GND。ST-V 側の TX は SN75179BP の RS-422 出力なので、+ 側だけを分圧して TTL として受けます。</figcaption>
+</figure>
+<p>CN18 のピン番号は基板シルクの「1」側から数えます。IC18 (SN75179BP) の pin5 (Y) が CN18 pin1、pin6 (Z) が pin2 です。テスターで IC18 pin5 ↔ CN18 pin1 の導通を確認しておくと確実です。</p>
+
+<h2 id="steps">3. 手順</h2>
+<ol>
+<li><strong>自分の BIOS を保管</strong>：電源を切って IC8 を抜き、ROM ライタで読んでファイル保存。元に戻すとき必要です。</li>
+<li><strong>ファームを焼く</strong>：<code>firmware/prebuilt/stv_dumper_sa1_fast_27c4002.bin</code> をそのまま EPROM に焼きます（バイトスワップ不要）。IC8 に向きを合わせて差します（切り欠き位置は元の ROM と同じ）。</li>
+<li><strong>RP2040-Zero</strong>：Arduino IDE に Earle Philhower の「Raspberry Pi Pico/RP2040」ボードパッケージを入れ、ボード「Waveshare RP2040 Zero」で <code>rp2040/rp2040_zero_bridge.ino</code> を書き込みます。</li>
+<li><strong>配線</strong>して、RP2040-Zero を PC に USB 接続。デバイスマネージャーで COM 番号を確認。</li>
+<li><strong>受信開始</strong>（ST-V の電源はまだ入れない）：
+<pre><code>python receiver/stv_receive.py COM9 -o mygame</code></pre>
+<code>listening on COM9</code> と出たら ST-V の電源 ON。</li>
+<li>画面に <code>** ST-V CART DUMPER SA1 ... **</code> と出て <code>[ n/768 blocks]</code> が進めば成功。約 13 分で自動終了し、<code>mygame/cs0.bin</code>（CS0 32MB）と <code>cs1.bin</code>（CS1 16MB）、<code>status.txt</code> ができます。</li>
+<li>終わったら ST-V の電源を切り、<strong>元の BIOS に戻す</strong>。</li>
+</ol>
+
+<h2 id="screen">4. 画面の見方</h2>
+<p>ファームは VDP2 の背景色だけで状態を表示します（モニタがなくても動作しますが、あると切り分けが楽です）。</p>
+<table>
+<tr><th>背景色</th><th>状態</th></tr>
+<tr><td>黒のまま</td><td>起動していない（焼き・向き・EPROM 種別を確認）</td></tr>
+<tr><td>赤</td><td>開始。ここで止まればキャッシュ/BSC 初期化で停止</td></tr>
+<tr><td>緑</td><td>バス初期化完了。ここで止まれば SMPC または RAM 実行で停止</td></tr>
+<tr><td>青（一瞬）</td><td>初回起動時の SYSRES 発行。すぐリセットがかかり赤→緑に戻るのが正常</td></tr>
+<tr><td>赤/黒/緑/橙…と刻々変化</td><td>ダンプ中（64KB ごとに色が変わる）。CS1 に入ると色調が変わる</td></tr>
+<tr><td>白</td><td>1 周（48MB）送信完了。約 4 秒後に先頭から再送</td></tr>
+</table>
+
+<h2 id="verify">5. MAME との照合</h2>
+<p>MAME のソース <code>src/mame/sega/stv.cpp</code>（GitHub で Raw 表示して保存）を同じフォルダに置き、セット名を指定します：</p>
+<pre><code>python receiver/stv_receive.py --split puyosun  -o mygame --mame stv.cpp
+python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp</code></pre>
+<p>各 ROM ファイルが MAME のファイル名で書き出され、CRC32 が一致すれば <code>OK</code>、全部一致で <code>ALL MATCH</code>。
+セットが分からないカートは <code>--split</code> なしで実行すると 4MB ごとの CRC32 一覧が出るので、stv.cpp を検索して特定できます。</p>
+<p><code>cs0.bin</code>/<code>cs1.bin</code> は SH-2 から見たバイト順（ビッグエンディアン）です。MAME の 16bit ROM (ROM_LOAD16_WORD_SWAP) は 2 バイト入れ替え、
+8bit ROM (ROM_LOAD16_BYTE) は奇数バイト側、という変換を <code>--split</code> が行います。</p>
+
+<h2 id="trouble">6. うまくいかないとき</h2>
+<table>
+<tr><th>症状</th><th>見るところ</th></tr>
+<tr><td>文字も出ず <code>rx 0 bytes</code></td><td>COM 番号、GP1 への配線、GND 共通化。RP2040 のスケッチが入っているか（Tera Term 等で COM を開いたままにしていないか）</td></tr>
+<tr><td>文字は出るがブロックが進まない</td><td>カートの接触。CN1 の端子清掃。画面の色が変化しているか</td></tr>
+<tr><td><code>bad=</code> が増え続ける</td><td><code>stv_dumper_sa1_safe_27c4002.bin</code>（送信間隔 2 倍）に焼き替え。分圧抵抗の接触</td></tr>
+<tr><td>特定の IC だけ CRC 不一致</td><td>NG の IC のアドレス範囲からカートエッジのどのピンかを推定して清掃。315-5838 搭載カートは <a href="#limits">制限事項</a>参照</td></tr>
+<tr><td>途中で止めた／ブロック不足</td><td>同じコマンドをもう一度。既存の cs0/cs1 に不足分だけ追記されます（<code>status.txt</code> に不足一覧）</td></tr>
+</table>
+
+<h2 id="how">7. しくみ</h2>
+<h3>ファームウェア（firmware/）</h3>
+<p>純正 BIOS のコードは含みません。純正 EPR-17740 がリセットから I/O 初期化までに行うことを読み解き、必要な部分だけを自前で実装しています：</p>
+<ol>
+<li>BCR1 bit15 でマスター/スレーブ判定。スレーブ SH-2 は <code>sleep</code> で停止</li>
+<li>キャッシュ初期化（CCR 操作とアドレスアレイのクリア）</li>
+<li>BSC 初期化（BCR1/BCR2/WCR/MCR/SDRAM モード/RTCSR/RTCOR）— <strong>これをしないと I/O チップへのアクセスでバスが止まる</strong></li>
+<li>SCU RSEL=1、SMPC OREG31 を見て初回なら SYSRES 発行</li>
+<li>本体コードをワーク RAM (0x06080000) へコピーしてキャッシュパージ、RAM 上で実行</li>
+<li>SMPC パッド設定、315-5649 PORT_DIRECTION=0x77、SCU A-bus 設定（ASR0/ASR1=0x1FF01FF0, AREF=0x1F）</li>
+<li>CS0 (0x22000000〜, 32MB) と CS1 (0x24000000〜, 16MB) を 16bit 読みし、64KB ブロックで TXD1 へ送信。無限リピート</li>
+</ol>
+<h3>プロトコル</h3>
+<pre><code>'STVD' addr(4,BE) len(4,BE) data[len] sum32   sum32 = 16bit ワードの総和
+'STVE'                                        1 周終了</code></pre>
+<p>受信側はチェックサムで壊れたブロックを捨て、次の周回で埋めます。ビット化けに対して再送要求なしで収束するので、片方向通信で済みます。</p>
+<h3>受信側</h3>
+<p>RP2040-Zero は UART0 (GP1, 2,000,000bps) を USB CDC へ素通しするだけ。PC の <code>stv_receive.py</code> がブロックを組み立てます。</p>
+
+<h2 id="limits">8. 制限事項</h2>
+<ul>
+<li><strong>315-5838 搭載カート</strong>（デカスリート等）：チップのレジスタが各 8MB バンク末尾（A-bus 0x027FFFF8 / 0x02FFFFF8 / 0x037FFFF8〜）に重なり、その位置の ROM 本来の値は読めません。実測でも IC2/IC4/IC6 だけがこの理由で不一致になりました。</li>
+<li>保護チップ (317-xxxx) 搭載カートの ROM は読めますが、動作にはチップのエミュレーションが別途必要です。</li>
+<li>カート上の EEPROM (AT28C16 等、設定保存用) はカートのアドレス空間外なので対象外です。</li>
+<li>速度は約 64KB/s（48MB で約 13 分）。</li>
+<li>サターン本体では動きません（BIOS ソケットも CN18 もないため）。</li>
+</ul>
+
+<h2 id="findings">9. 技術メモ（実測で分かったこと）</h2>
+<ul>
+<li><strong>CN18 のシリアルは 2,000,000 bps 8N1</strong>（315-5649 内蔵 UART、OSC1 32MHz / 16）。純正 BIOS の RS-232C テストもこの速度で送る。</li>
+<li><strong>TXD1 (0x20400013) への書き込みが送信トリガ</strong>。TXD2 (0x20400015) 単独では送信されず、TXD2 の内容は次の TXD1 書き込み時に TXD1 のバイトに続けて出る。MAME の実装（2 チャンネル独立）とは異なる。</li>
+<li>FLAG (0x2040001B) bit0 = TX1 バッファ満杯。これを待つと 1 バイトあたり約 16µs になる（純正 BIOS も同じ待ち方）。</li>
+<li>BSC 初期化前に 0x20400000 番台へアクセスするとバスがハングする（初期のスタンドアロン試作が全滅した原因）。</li>
+<li>ROM → RAM へコードをコピーするときは、キャッシュ経由アドレスで書くかパージが必要（非キャッシュ側に書くと古いキャッシュ内容を実行してしまう）。</li>
+<li>BIOS ファイルのバイト順：ROM ライタの読み出し順 ＝ MAME の <code>epr-17740.ic8</code> ＝ SH-2 から見て 2 バイト入れ替わった順。焼くときも変換不要。</li>
+<li>カートエッジ 182 ピンの信号表、カート内部の選択回路（LS138/LS139/LS245）、メモリマップは <a href="hardware_notes_ja.md">hardware_notes_ja.md</a> に実測値で収録。サターン用変換基板の設計資料にもなる。</li>
+</ul>
+
+<footer>
+ST-V Cart Dumper — Imaha486 / MIT License。セガ、ST-V、タイトル名は各社の商標です。本ツールにセガのコードは含まれません。
+純正 BIOS を他者に配布しないでください。
+</footer>
+</main>
+</body>
+</html>
