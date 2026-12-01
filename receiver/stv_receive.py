@@ -101,15 +101,36 @@ class Image:
         return missing
 
 def receive(port, outdir, baud=115200):
-    import serial  # pip install pyserial
+    import serial, threading, queue  # pip install pyserial
     img = Image(outdir)
-    ser = serial.Serial(port, baud, timeout=1)
+    ser = serial.Serial(port, baud, timeout=0.05)
+    try: ser.set_buffer_size(rx_size=1 << 20)      # Windows: enlarge driver RX buffer
+    except Exception: pass
+    # dedicated reader thread: the serial port is drained continuously even while we checksum blocks
+    q = queue.Queue(); stop = threading.Event()
+    def reader():
+        while not stop.is_set():
+            try:
+                n = ser.in_waiting
+                c = ser.read(n if n > 0 else 1)
+            except Exception:
+                break
+            if c: q.put(c)
+    threading.Thread(target=reader, daemon=True).start()
+    def read_chunk():
+        try: c = q.get(timeout=1)
+        except queue.Empty: return b''
+        parts = [c]
+        try:
+            while True: parts.append(q.get_nowait())
+        except queue.Empty: pass
+        return b''.join(parts)
     print('listening on %s ... (power-cycle / reset the ST-V now if nothing arrives)' % port)
     buf = bytearray(); t0 = time.time(); last = 0; lastsave = time.time(); passes = 0
     nbytes = 0; lastshow = 0; rawf = open(os.path.join(outdir, 'raw_head.bin'), 'wb'); rawleft = 1 << 20
     try:
         while not img.complete():
-            chunk = ser.read(65536)
+            chunk = read_chunk()
             if chunk:
                 buf += chunk; nbytes += len(chunk)
                 if rawleft > 0: rawf.write(chunk[:rawleft]); rawleft -= len(chunk)
@@ -138,8 +159,7 @@ def receive(port, outdir, baud=115200):
                     del buf[:3]; continue
                 if len(buf) < 12 + ln + 4: break
                 data = bytes(buf[12:12+ln]); (sumrx,) = struct.unpack('>I', buf[12+ln:16+ln])
-                s = 0
-                for (w,) in struct.iter_unpack('>H', data): s += w
+                s = sum(struct.unpack('>%dH' % (ln // 2), data))
                 if (s & 0xffffffff) == sumrx and img.put(addr, data):
                     del buf[:16+ln]
                 else:
@@ -155,7 +175,7 @@ def receive(port, outdir, baud=115200):
                     img.save(); lastsave = time.time()
     except KeyboardInterrupt:
         print('\ninterrupted')
-    rawf.close()
+    stop.set(); rawf.close()
     head = open(os.path.join(outdir, 'raw_head.bin'), 'rb').read(64)
     print('\nfirst bytes: ' + head.hex(' ') + '\n  as text: ' + ''.join(chr(c) if 32 <= c < 127 else '.' for c in head))
     missing = img.save()

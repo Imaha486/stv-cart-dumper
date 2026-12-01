@@ -57,5 +57,5 @@ def make(ticks,name):
     sw=bytearray(len(img)); sw[0::2]=img[1::2]; sw[1::2]=img[0::2]
     open(name,'wb').write(sw)
     print(name,'ticks',ticks,'payload',len(p),'crc32 %08x'%(zlib.crc32(sw)&0xffffffff))
-make(20,'stv_dumpbios_hook_fast_27c4002.bin')   # 5.6us/byte  -> ~4.5 min
-make(45,'stv_dumpbios_hook_safe_27c4002.bin')   # 12.6us/byte -> ~10 min
+make(38,'stv_dumpbios_hook_fast_27c4002.bin')   # 5.6us/byte  -> ~4.5 min
+make(48,'stv_dumpbios_hook_safe_27c4002.bin')   # 12.6us/byte -> ~10 min

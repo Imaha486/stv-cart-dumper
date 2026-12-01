@@ -31,25 +31,25 @@ typedef unsigned int   u32;
 #define CS1_SIZE 0x01000000u
 #define BLOCK    0x10000u
 /* FRC @ phi/8 = 3.58MHz. pacing ticks per byte, patchable (see build.py) */
-volatile const u16 TICKS_PER_BYTE __attribute__((section(".cfg"))) = 0x1234;
+volatile const u16 TICKS_PER_PAIR __attribute__((section(".cfg"))) = 0x1234;
 
 static u16 frc(void){ u16 h=R8(FRC_H); u16 l=R8(FRC_L); return (u16)((h<<8)|l); }
 
 static u16 next_t;
-static void tx(u8 b){
-    u16 s;
+/* The 315-5649 sends two byte slots per TXD1 write: the TXD1 byte, then whatever is pending in TXD2.
+   Writing TXD2 first and TXD1 second therefore transmits 2 bytes per trigger (~10us at 2Mbps).
+   A trigger needs >= 40 FRC ticks when sending one byte, >= 36 ticks for a pair (measured). */
+static void tx2(u8 hi, u8 lo){
     for(;;){ u16 now=frc(); if((short)(now-next_t)>=0) break; }
-    next_t += TICKS_PER_BYTE;
-    /* TXD1 is the transmit trigger on real HW (TXD2 only goes out together with a TXD1 write).
-       BIOS-style: wait while TX1 buffer full (FLAG bit0), with ~20us timeout */
-    s=frc(); while((R8(FLAG)&1) && (u16)(frc()-s) < 72u){}
-    R8(TXD1)=b;
+    next_t += TICKS_PER_PAIR;
+    R8(TXD2)=lo;
+    R8(TXD1)=hi;
 }
 static void wait_ticks(u16 n){ u16 s=frc(); while((u16)(frc()-s) < n){} }
 static void slow_banner(const char *m, int ch){   /* ch:1=TXD1 2=TXD2 3=both, 3ms/char */
     while(*m){ if(ch&2) R8(TXD2)=*m; if(ch&1) R8(TXD1)=*m; m++; wait_ticks(10700); }
 }
-static void tx32(u32 v){ tx(v>>24); tx(v>>16); tx(v>>8); tx(v); }
+static void tx32(u32 v){ tx2(v>>24,v>>16); tx2(v>>8,v); }
 
 static void delay_frames(u32 n){ /* crude delay: n * 65536 FRC ticks (~18ms) */
     while(n--){ u16 s=frc(); while((u16)(frc()-s) < 60000u){} }
@@ -58,8 +58,8 @@ static void delay_frames(u32 n){ /* crude delay: n * 65536 FRC ticks (~18ms) */
 static void send_block(u32 addr, u32 len){
     const volatile u16 *p=(const volatile u16*)addr;
     u32 sum=0, i;
-    tx('S'); tx('T'); tx('V'); tx('D'); tx32(addr); tx32(len);
-    for(i=0;i<len;i+=2){ u16 w=*p++; sum+=w; tx(w>>8); tx(w); }
+    tx2('S','T'); tx2('V','D'); tx32(addr); tx32(len);
+    for(i=0;i<len;i+=2){ u16 w=*p++; sum+=w; tx2(w>>8,w); }
     tx32(sum);
 }
 
@@ -88,14 +88,14 @@ void entry(void){
     R8(MODE)=0;
     next_t=frc();
     #ifdef STANDALONE
-    slow_banner("\r\n** ST-V CART DUMPER SA1 (standalone, CS0 32MB + CS1 16MB) **\r\n",1);
+    slow_banner("\r\n** ST-V CART DUMPER SA2 (standalone, CS0 32MB + CS1 16MB, 2-byte mode) **\r\n",1);
 #else
-    slow_banner("\r\n** ST-V CART DUMPER v1 (CS0 32MB + CS1 16MB) **\r\n",1);
+    slow_banner("\r\n** ST-V CART DUMPER v2 (CS0 32MB + CS1 16MB, 2-byte mode) **\r\n",1);
 #endif
     for(;;){
         dump_region(CS0_BASE, CS0_SIZE, 0x0000);
         dump_region(CS1_BASE, CS1_SIZE, 0x8000);
-        tx('S'); tx('T'); tx('V'); tx('E');
+        tx2('S','T'); tx2('V','E');
         R16(VRAM0)=0x7FFF;
         delay_frames(200);     /* ~4 s */
     }
