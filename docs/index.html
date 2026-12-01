@@ -55,6 +55,8 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <tr><th>カートリッジ</th><th>ROM BD</th><th>結果</th></tr>
 <tr><td>ぷよぷよSUN</td><td>837-11124（32Mbit マスクROM×8 + 27C040）</td><td class="ok">MAME puyosun 9/9 一致（SA2: 48MB を 289 秒、170KB/s、エラー 0）</td></tr>
 <tr><td>プリント倶楽部2 '97 Winter</td><td>837-12765-12（LH28F016 フラッシュ×11）</td><td class="ok">MAME prc297wi 11/11 一致</td></tr>
+<tr><td>プリント倶楽部2 '98 Spring</td><td>LH28F016 フラッシュ×8</td><td class="ok">MAME prc298sp 8/8 一致</td></tr>
+<tr><td>プリント倶楽部2 Vol.7 Spring</td><td>LH28F016 フラッシュ×5</td><td><span class="ok">MAME pclub27s 5/5 一致</span>（応答の遅いチップ。2 回読みで解決）</td></tr>
 <tr><td>デカスリート</td><td>315-5838 圧縮チップ搭載</td><td><span class="ok">6 枚中 5 枚一致</span>（IC2/IC4 は <code>--fix-5838</code> で補完）、<span class="ng">IC6</span> は末尾 16 バイトがチップに隠され補完不可</td></tr>
 </table>
 </div>
@@ -132,13 +134,13 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <h2 id="steps">3. 手順</h2>
 <ol>
 <li><strong>自分の BIOS を保管</strong>：電源を切って IC8 を抜き、ROM ライタで読んでファイル保存。元に戻すとき必要です。</li>
-<li><strong>ファームを焼く</strong>：<code>firmware/prebuilt/stv_dumper_sa2_fast_27c4002.bin</code> をそのまま EPROM に焼きます（バイトスワップ不要）。IC8 に向きを合わせて差します（切り欠き位置は元の ROM と同じ）。</li>
+<li><strong>ファームを焼く</strong>：<code>firmware/prebuilt/stv_dumper_sa5_fast_27c4002.bin</code> をそのまま EPROM に焼きます（バイトスワップ不要）。IC8 に向きを合わせて差します（切り欠き位置は元の ROM と同じ）。</li>
 <li><strong>RP2040-Zero</strong>：BOOT ボタンを押したまま USB を PC につなぐと <code>RPI-RP2</code> という USB ドライブが現れるので、<code>rp2040/stv_uart_bridge.uf2</code> をコピーします。自動で再起動して COM ポートになります（LED 青＝待機、緑＝受信中）。Arduino IDE は不要です。同梱の Arduino 版スケッチは 190KB/s に追いつけず取りこぼすため、必ず UF2 版を使ってください。</li>
 <li><strong>配線</strong>して、RP2040-Zero を PC に USB 接続。デバイスマネージャーで COM 番号を確認。</li>
 <li><strong>受信開始</strong>（ST-V の電源はまだ入れない）：
 <pre><code>python receiver/stv_receive.py COM9 -o mygame</code></pre>
 <code>listening on COM9</code> と出たら ST-V の電源 ON。</li>
-<li>画面に <code>** ST-V CART DUMPER SA2 ... **</code> と出て <code>[ n/768 blocks]</code> が進めば成功。約 4 分半で自動終了し、<code>mygame/cs0.bin</code>（CS0 32MB）と <code>cs1.bin</code>（CS1 16MB）、<code>status.txt</code> ができます。</li>
+<li>画面に <code>** ST-V CART DUMPER SA5 ... **</code> と出て <code>[ n/768 blocks]</code> が進めば成功。約 4 分半で自動終了し、<code>mygame/cs0.bin</code>（CS0 32MB）と <code>cs1.bin</code>（CS1 16MB）、<code>status.txt</code> ができます。</li>
 <li>終わったら ST-V の電源を切り、<strong>元の BIOS に戻す</strong>。</li>
 </ol>
 
@@ -168,7 +170,7 @@ python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp</code><
 <tr><th>症状</th><th>見るところ</th></tr>
 <tr><td>文字も出ず <code>rx 0 bytes</code></td><td>COM 番号、GP1 への配線、GND 共通化。RP2040 のスケッチが入っているか（Tera Term 等で COM を開いたままにしていないか）</td></tr>
 <tr><td>文字は出るがブロックが進まない</td><td>カートの接触。CN1 の端子清掃。画面の色が変化しているか</td></tr>
-<tr><td><code>bad=</code> が増え続ける</td><td>RP2040-Zero が UF2 版か確認（Arduino 版は追いつかない）。受信スクリプトが最新か。それでも出るなら <code>stv_dumper_sa2_safe_27c4002.bin</code> に焼き替え。分圧抵抗の接触</td></tr>
+<tr><td><code>bad=</code> が増え続ける</td><td>RP2040-Zero が UF2 版か確認（Arduino 版は追いつかない）。受信スクリプトが最新か。それでも出るなら <code>stv_dumper_sa5_safe_27c4002.bin</code> に焼き替え。分圧抵抗の接触</td></tr>
 <tr><td>特定の IC だけ CRC 不一致</td><td>NG の IC のアドレス範囲からカートエッジのどのピンかを推定して清掃。315-5838 搭載カートは <a href="#limits">制限事項</a>参照</td></tr>
 <tr><td>途中で止めた／ブロック不足</td><td>同じコマンドをもう一度。既存の cs0/cs1 に不足分だけ追記されます（<code>status.txt</code> に不足一覧）</td></tr>
 </table>
@@ -183,7 +185,7 @@ python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp</code><
 <li>SCU RSEL=1、SMPC OREG31 を見て初回なら SYSRES 発行</li>
 <li>本体コードをワーク RAM (0x06080000) へコピーしてキャッシュパージ、RAM 上で実行</li>
 <li>SMPC パッド設定、315-5649 PORT_DIRECTION=0x77、SCU A-bus 設定（ASR0/ASR1=0x1FF01FF0, AREF=0x1F）</li>
-<li>CS0 (0x22000000〜, 32MB) と CS1 (0x24000000〜, 16MB) を 16bit 読みし、1 ワードを TXD2→TXD1 の順に書いて 2 バイト同時送信。64KB ブロック、無限リピート</li>
+<li>CS0 (0x22000000〜, 32MB) と CS1 (0x24000000〜, 16MB) を 16bit で 2 回読み（一致確認）し、1 ワードを TXD2→TXD1 の順に書いて 2 バイト同時送信。64KB ブロック、無限リピート</li>
 </ol>
 <h3>プロトコル</h3>
 <pre><code>'STVD' addr(4,BE) len(4,BE) data[len] sum32   sum32 = 16bit ワードの総和
@@ -207,6 +209,8 @@ python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp</code><
 <li><strong>TXD1 (0x20400013) への書き込みが送信トリガ</strong>。1 回のトリガで「TXD1 のバイト＋TXD2 のスロット」の 2 バイト分（約 10µs）を必ず送る。TXD2 (0x20400015) 単独では送信されず、TXD2 の内容は次の TXD1 書き込み時に TXD1 のバイトに続けて出る。MAME の実装（2 チャンネル独立）とは異なる。</li>
 <li>したがって <strong>TXD2 → TXD1 の順に書くと 1 トリガで 2 バイト送れ、回線速度いっぱい（5µs/byte）</strong>が出る。1 バイトずつ書くとトリガ間隔 11µs 以上が必要で、半分の速度になる（実測：単発は 40 tick 以上で欠落ゼロ、ペアは 36 tick で欠落ゼロ）。</li>
 <li>FLAG (0x2040001B)：bit0（TX1 満杯）は TXD1 書き込み後も立たない（256 回計測で 0 回）。bit1 は TXD2 書き込み後に立ち「TXD2 保留中」を示す。FLAG の読み出し自体が遅いので送信ループでは読まない。</li>
+<li><strong>前フレーム送出中に次の TXD1 を書くと、1 バイト落ちた上に以降のスロット順（TXD1/TXD2）が永久に入れ替わる。</strong>送信間隔は「予定時刻」ではなく「実際に書いた時刻」から 36 tick 以上を厳守する必要がある（ファームは 38 tick）。</li>
+<li>カート上の一部のフラッシュ ROM は最初のアクセスで間に合わず、下位バイトの bit3/2/0 が 1 に読める（プルアップの値）。同じアドレスをもう一度読むと確定値になるので、ファームは各ワードを 2 回読んで一致を確認する（Vol.7 Spring で確認）。</li>
 <li>BSC 初期化前に 0x20400000 番台へアクセスするとバスがハングする（初期のスタンドアロン試作が全滅した原因）。</li>
 <li>ROM → RAM へコードをコピーするときは、キャッシュ経由アドレスで書くかパージが必要（非キャッシュ側に書くと古いキャッシュ内容を実行してしまう）。</li>
 <li>BIOS ファイルのバイト順：ROM ライタの読み出し順 ＝ MAME の <code>epr-17740.ic8</code> ＝ SH-2 から見て 2 バイト入れ替わった順。焼くときも変換不要。</li>

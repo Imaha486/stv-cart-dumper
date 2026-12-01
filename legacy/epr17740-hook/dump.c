@@ -40,8 +40,12 @@ static u16 next_t;
    Writing TXD2 first and TXD1 second therefore transmits 2 bytes per trigger (~10us at 2Mbps).
    A trigger needs >= 40 FRC ticks when sending one byte, >= 36 ticks for a pair (measured). */
 static void tx2(u8 hi, u8 lo){
-    for(;;){ u16 now=frc(); if((short)(now-next_t)>=0) break; }
-    next_t += TICKS_PER_PAIR;
+    u16 now;
+    for(;;){ now=frc(); if((short)(now-next_t)>=0) break; }
+    /* Schedule the next pair from the ACTUAL send time, never from the planned one.
+       A TXD1 write that lands while the previous frame is still shifting out loses a byte and
+       permanently swaps the two slots (seen on real hardware), so the gap must never shrink. */
+    next_t = now + TICKS_PER_PAIR;
     R8(TXD2)=lo;
     R8(TXD1)=hi;
 }
@@ -55,11 +59,19 @@ static void delay_frames(u32 n){ /* crude delay: n * 65536 FRC ticks (~18ms) */
     while(n--){ u16 s=frc(); while((u16)(frc()-s) < 60000u){} }
 }
 
+/* Some flash/mask ROMs on cart boards are too slow for the first access after an address change
+   (seen as bit 3/2/0 of the low byte reading as 1 = pulled-up bus). Reading the same address again
+   gives the settled value, so read until two consecutive reads agree (max 4 reads). */
+static u16 rd16(const volatile u16 *p){
+    u16 a=*p, b=*p; int n=0;
+    while(a!=b && n<2){ a=b; b=*p; n++; }
+    return b;
+}
 static void send_block(u32 addr, u32 len){
     const volatile u16 *p=(const volatile u16*)addr;
     u32 sum=0, i;
     tx2('S','T'); tx2('V','D'); tx32(addr); tx32(len);
-    for(i=0;i<len;i+=2){ u16 w=*p++; sum+=w; tx2(w>>8,w); }
+    for(i=0;i<len;i+=2){ u16 w=rd16(p++); sum+=w; tx2(w>>8,w); }
     tx32(sum);
 }
 
@@ -88,9 +100,9 @@ void entry(void){
     R8(MODE)=0;
     next_t=frc();
     #ifdef STANDALONE
-    slow_banner("\r\n** ST-V CART DUMPER SA2 (standalone, CS0 32MB + CS1 16MB, 2-byte mode) **\r\n",1);
+    slow_banner("\r\n** ST-V CART DUMPER SA5 (standalone, CS0 32MB + CS1 16MB) **\r\n",1);
 #else
-    slow_banner("\r\n** ST-V CART DUMPER v2 (CS0 32MB + CS1 16MB, 2-byte mode) **\r\n",1);
+    slow_banner("\r\n** ST-V CART DUMPER v5 (CS0 32MB + CS1 16MB) **\r\n",1);
 #endif
     for(;;){
         dump_region(CS0_BASE, CS0_SIZE, 0x0000);

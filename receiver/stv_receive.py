@@ -215,7 +215,17 @@ def split(outdir, layout, mame=None, fix5838=False):
         ok &= (got == want)
         open(os.path.join(outdir, name), 'wb').write(data)
         print('%s %-18s cs%d +%07X %7dKB crc32 %08x (mame %08x)%s' % (st, name, cs, off, size // 1024, got, want, note))
-    print('ALL MATCH' if ok else 'mismatch: check connections / try the safe BIOS')
+    if ok:
+        print('ALL MATCH')
+    else:
+        # show the cart header: a readable "SEGA ST-V" means the data is sane (likely another revision),
+        # garbled letters mean a read error (dirty contacts / slow ROM)
+        first = min(lay, key=lambda e: (e[1], e[2]))
+        hdr = (cs1 if first[1] else cs0)[first[2]:first[2] + 48]
+        txt = ''.join(chr(c) if 32 <= c < 127 else '.' for c in hdr)
+        print('mismatch. cart header at cs%d+%07X: "%s"' % (first[1], first[2], txt))
+        print('  readable "SEGA ST-V ..." -> data is sane, probably an undumped revision')
+        print('  garbled letters          -> read error: clean the edge connector, retry, or try the safe firmware')
 
 def report(outdir):
     """generic 4MB-chunk report for unknown carts"""

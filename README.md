@@ -13,6 +13,8 @@ at 2 Mbps. Contains no Sega code. English summary at the bottom.*
 |---|---|---|
 | ぷよぷよSUN (puyosun) | 837-11124 (マスクROM×8 + EPROM) | MAME 9/9 ファイル CRC 一致（SA2: 48MB を 289 秒、170KB/s、エラー 0） |
 | プリント倶楽部2 '97 Winter (prc297wi) | 837-12765-12 (LH28F016 フラッシュ×11) | MAME 11/11 ファイル CRC 一致 |
+| プリント倶楽部2 '98 Spring (prc298sp) | LH28F016 フラッシュ×8 | MAME 8/8 ファイル CRC 一致 |
+| プリント倶楽部2 Vol.7 Spring (pclub27s) | LH28F016 フラッシュ×5 | MAME 5/5 ファイル CRC 一致（応答の遅いチップ。2 回読みで解決） |
 | デカスリート (decathlto) | 315-5838 圧縮チップ搭載 | 6 枚中 5 枚一致（IC2/IC4 は `--fix-5838` で末尾 16 バイトの埋め草を延長して一致）。IC6 は末尾 16 バイトがチップに隠され実データのため補完不可 |
 
 ## 必要なもの
@@ -26,7 +28,7 @@ at 2 Mbps. Contains no Sega code. English summary at the bottom.*
 ## 手順（5 分で読める版）
 
 1. **自分の BIOS を保管する**：IC8 を抜き、ROM ライタで読んで保存（元に戻すときに使う）。
-2. **ファームを焼く**：`firmware/prebuilt/stv_dumper_sa2_fast_27c4002.bin` をそのまま EPROM に焼く
+2. **ファームを焼く**：`firmware/prebuilt/stv_dumper_sa5_fast_27c4002.bin` をそのまま EPROM に焼く
    （バイトスワップ不要。ライタの読み出し順＝ファイルの順）。IC8 に差す。
 3. **RP2040-Zero を用意**：BOOT ボタンを押しながら USB 接続 → 現れる `RPI-RP2` ドライブに
    `rp2040/stv_uart_bridge.uf2` をコピーするだけ（Arduino IDE 不要）。
@@ -108,12 +110,12 @@ MAME プロジェクト（stv.cpp / 315_5649.cpp の資料）。
 
 ## English summary
 
-Burn `firmware/prebuilt/stv_dumper_sa2_fast_27c4002.bin` to a 27C4002-class EPROM and put it in the ST-V BIOS
+Burn `firmware/prebuilt/stv_dumper_sa5_fast_27c4002.bin` to a 27C4002-class EPROM and put it in the ST-V BIOS
 socket (IC8, keep your original!). Wire CN18 pin1 → 1kΩ → RP2040-Zero GP1, GP1 → 2kΩ → GND, CN18 pin3 → GND;
 copy `rp2040/stv_uart_bridge.uf2` to the RP2040-Zero (hold BOOT, plug USB, drop the file on `RPI-RP2`). Run `python receiver/stv_receive.py COMx -o out`, power on the ST-V;
 ~4.5 min later you have `cs0.bin` (A-bus 0x02000000-0x03FFFFFF) and `cs1.bin` (0x04000000-0x04FFFFFF).
 `--split <mame set> --mame stv.cpp` splits into MAME files and checks CRC32. The firmware contains no Sega code:
 it does its own cache/BSC/SCU/SMPC init (mirroring what the real BIOS does), parks the slave SH-2, copies itself
 to work RAM and streams the cartridge through the 315-5649's RS-422 channel at full line rate: every TXD1 write transmits
-the TXD1 byte plus the pending TXD2 byte, so writing TXD2 then TXD1 sends 2 bytes per trigger (~190 KB/s). Verified: Puyo Puyo Sun (9/9), Print Club 2 '97 Winter (11/11).
+the TXD1 byte plus the pending TXD2 byte, so writing TXD2 then TXD1 sends 2 bytes per trigger (~190 KB/s). Verified: Puyo Puyo Sun (9/9), Print Club 2 '97 Winter (11/11), '98 Spring (8/8), Vol.7 Spring (5/5).
 Carts with the 315-5838 compression chip return the chip's registers instead of ROM for the last 16 bytes of each 8MB bank; `--fix-5838` extends a surrounding filler pattern over that window where possible.
