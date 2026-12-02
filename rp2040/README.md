@@ -14,6 +14,6 @@ LED（基板上の RGB LED）: 青 = 待機、緑 = データ受信中。
 
 - `stv_uart_bridge.uf2` … 書き込み用（pico-sdk 2.1.1 でビルド）
 - `pico-sdk-src/` … UF2 のソース（bridge.c, CMakeLists.txt, ws2812.pio）。`PICO_SDK_PATH` を設定して `cmake` + `make`
-- `rp2040_zero_bridge.ino` … Arduino 版（参考）。USB 側の排出が遅く SA2 の 190KB/s では取りこぼすため、実運用は UF2 版を使うこと
+- `rp2040_zero_bridge.ino` … Arduino 版（参考）。USB 側の排出が遅く 170KB/s の転送では取りこぼすため、実運用は UF2 版を使うこと
 
 受信は UART 割り込みで 64KB のリングバッファに溜め、USB 側へまとめて送るので、USB が一瞬詰まっても取りこぼしません。

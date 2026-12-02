@@ -47,7 +47,7 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 
 <p class="lead">ST-V のカートリッジは ROM がはんだ付けの SOP で、従来は剥がして読むしかありませんでした。
 このツールは <strong>マザーボードの BIOS EPROM (IC8) をダンプ専用ファームに差し替え</strong>、ST-V 自身の SH-2 にカートを読ませて、
-基板上のシリアルポート <strong>CN18</strong> から 2 Mbps で PC に流します。カートには一切手を加えません。</p>
+基板上のシリアルポート <strong>CN18</strong>（UART 2,000,000 bps）から実測約 170 KB/s で PC に流します。48MB で約 5 分です。カートには一切手を加えません。</p>
 
 <div class="card">
 <strong>実績</strong>
@@ -84,6 +84,10 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 </ul>
 
 <h2 id="wiring">2. 配線</h2>
+<figure>
+<img src="photo_setup.jpg" alt="実際の接続例" style="width:100%;height:auto;border:1px solid var(--line);border-radius:8px" loading="lazy">
+<figcaption>実際の接続例。IC8 にダンプ用 EPROM（ラベル「ST-V Dumper sa5」）、CN18 から黄（TX+）と黒（GND）の 2 本をブレッドボード上の RP2040-Zero へ。カートはプリント倶楽部2 Vol.7 Spring。</figcaption>
+</figure>
 <figure>
 <svg viewBox="0 0 820 300" width="100%" role="img" aria-label="CN18 から分圧抵抗を経て RP2040-Zero GP1 へ接続する配線図">
   <!-- ST-V CN18 -->
@@ -129,18 +133,22 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 </svg>
 <figcaption>CN18 pin1 (TX+) → 1kΩ → RP2040-Zero GP1、GP1 → 2kΩ → GND、CN18 pin3 → RP2040-Zero GND。ST-V 側の TX は SN75179BP の RS-422 出力なので、+ 側だけを分圧して TTL として受けます。</figcaption>
 </figure>
+<figure>
+<img src="wiring_breadboard.png" alt="ブレッドボード配線図" style="width:100%;height:auto;border:1px solid var(--line);border-radius:8px">
+<figcaption>ブレッドボード版（縦置き、USB-C を上に。上の写真と同じ配置）。RP2040-Zero を b5〜b13 / f5〜f13 に差し、1kΩ を h6–h18、2kΩ を i6–i2、黒ジャンパを a6–f2、黄ジャンパを j18→CN18 pin1、黒ジャンパを j2→CN18 pin3。電源レールは使いません（<a href="wiring_breadboard.svg">SVG 版</a>）。</figcaption>
+</figure>
 <p>CN18 のピン番号は基板シルクの「1」側から数えます。IC18 (SN75179BP) の pin5 (Y) が CN18 pin1、pin6 (Z) が pin2 です。テスターで IC18 pin5 ↔ CN18 pin1 の導通を確認しておくと確実です。</p>
 
 <h2 id="steps">3. 手順</h2>
 <ol>
 <li><strong>自分の BIOS を保管</strong>：電源を切って IC8 を抜き、ROM ライタで読んでファイル保存。元に戻すとき必要です。</li>
 <li><strong>ファームを焼く</strong>：<code>firmware/prebuilt/stv_dumper_sa5_fast_27c4002.bin</code> をそのまま EPROM に焼きます（バイトスワップ不要）。IC8 に向きを合わせて差します（切り欠き位置は元の ROM と同じ）。</li>
-<li><strong>RP2040-Zero</strong>：BOOT ボタンを押したまま USB を PC につなぐと <code>RPI-RP2</code> という USB ドライブが現れるので、<code>rp2040/stv_uart_bridge.uf2</code> をコピーします。自動で再起動して COM ポートになります（LED 青＝待機、緑＝受信中）。Arduino IDE は不要です。同梱の Arduino 版スケッチは 190KB/s に追いつけず取りこぼすため、必ず UF2 版を使ってください。</li>
+<li><strong>RP2040-Zero</strong>：BOOT ボタンを押したまま USB を PC につなぐと <code>RPI-RP2</code> という USB ドライブが現れるので、<code>rp2040/stv_uart_bridge.uf2</code> をコピーします。自動で再起動して COM ポートになります（LED 青＝待機、緑＝受信中）。Arduino IDE は不要です。同梱の Arduino 版スケッチは 170KB/s に追いつけず取りこぼすため、必ず UF2 版を使ってください。</li>
 <li><strong>配線</strong>して、RP2040-Zero を PC に USB 接続。デバイスマネージャーで COM 番号を確認。</li>
 <li><strong>受信開始</strong>（ST-V の電源はまだ入れない）：
 <pre><code>python receiver/stv_receive.py COM9 -o mygame</code></pre>
 <code>listening on COM9</code> と出たら ST-V の電源 ON。</li>
-<li>画面に <code>** ST-V CART DUMPER SA5 ... **</code> と出て <code>[ n/768 blocks]</code> が進めば成功。約 4 分半で自動終了し、<code>mygame/cs0.bin</code>（CS0 32MB）と <code>cs1.bin</code>（CS1 16MB）、<code>status.txt</code> ができます。</li>
+<li>画面に <code>** ST-V CART DUMPER SA5 ... **</code> と出て <code>[ n/768 blocks]</code> が進めば成功。約 5 分で自動終了し、<code>mygame/cs0.bin</code>（CS0 32MB）と <code>cs1.bin</code>（CS1 16MB）、<code>status.txt</code> ができます。</li>
 <li>終わったら ST-V の電源を切り、<strong>元の BIOS に戻す</strong>。</li>
 </ol>
 
@@ -199,7 +207,7 @@ python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp</code><
 <li><strong>315-5838 搭載カート</strong>（デカスリート等）：各 8MB バンクの末尾 16 バイト（A-bus 0x027FFFF0 / 0x02FFFFF0 / 0x037FFFF0〜）がチップのレジスタに置き換わり、ROM 本来の値は読めません。ダンプを見るとその 16 バイトだけ周囲と無関係な値になっています。手前が埋め草パターン（"SEGA" の繰り返し等）なら <code>--split ... --fix-5838</code> でパターンを延長でき、デカスリートの IC2/IC4 はこれで MAME と一致しました。実データが入っている IC6 は補完できず、そこだけ NG になります。</li>
 <li>保護チップ (317-xxxx) 搭載カートの ROM は読めますが、動作にはチップのエミュレーションが別途必要です。</li>
 <li>カート上の EEPROM (AT28C16 等、設定保存用) はカートのアドレス空間外なので対象外です。</li>
-<li>速度は約 190KB/s（48MB で約 4 分半）。2 Mbps の回線速度上限です。</li>
+<li>速度は実測約 170KB/s（48MB で約 5 分）。UART 2,000,000 bps・8N1 の理論上限 200KB/s にほぼ張り付いています。</li>
 <li>サターン本体では動きません（BIOS ソケットも CN18 もないため）。</li>
 </ul>
 

@@ -4,8 +4,8 @@
 はんだごてを使わず、ROM を剥がさず、マザーボードのシリアルポート (CN18) 経由で PC に吸い出します。
 
 *Non-destructive Sega ST-V cartridge dumper: replace the BIOS EPROM (IC8) with this standalone
-firmware, wire CN18 to an RP2040-Zero, and the whole cartridge (CS0 32MB + CS1 16MB) streams to your PC
-at 2 Mbps. Contains no Sega code. English summary at the bottom.*
+firmware, wire CN18 to an RP2040-Zero, and the whole cartridge (CS0 32MB + CS1 16MB) streams to your PC over the
+board's 2 Mbaud serial port at about 170 KB/s (48 MB in ~5 minutes). Contains no Sega code. English summary at the bottom.*
 
 ## 実績
 
@@ -32,7 +32,7 @@ at 2 Mbps. Contains no Sega code. English summary at the bottom.*
    （バイトスワップ不要。ライタの読み出し順＝ファイルの順）。IC8 に差す。
 3. **RP2040-Zero を用意**：BOOT ボタンを押しながら USB 接続 → 現れる `RPI-RP2` ドライブに
    `rp2040/stv_uart_bridge.uf2` をコピーするだけ（Arduino IDE 不要）。
-   ※ 同梱の Arduino 版スケッチは 190KB/s に追いつけず取りこぼすので、必ず UF2 版を使ってください。
+   ※ 同梱の Arduino 版スケッチは 170KB/s に追いつけず取りこぼすので、必ず UF2 版を使ってください。
 4. **配線**（下図）：
    ```
    CN18 pin1 (TX+) ──[1kΩ]──┬── RP2040-Zero GP1
@@ -40,13 +40,14 @@ at 2 Mbps. Contains no Sega code. English summary at the bottom.*
    CN18 pin3 (GND) ───────────── RP2040-Zero GND
    ```
    RP2040-Zero は PC に USB 接続（電源も USB から）。ST-V の電源は別。
+   ブレッドボードを使う場合の差し込み位置は [docs/wiring_breadboard.png](docs/wiring_breadboard.png)、実際の接続例は [docs/photo_setup.jpg](docs/photo_setup.jpg) を参照。
 5. **受信**：
    ```
    pip install pyserial
    python receiver/stv_receive.py COM9 -o mygame      # COM 番号は環境に合わせる
    ```
    「listening」が出たら ST-V の電源 ON。画面の背景色が赤→緑→（青）→刻々と変化すれば動作中。
-   約 4 分半で 768/768 ブロックになり自動終了、`mygame/cs0.bin` (32MB) と `cs1.bin` (16MB) ができます。
+   約 5 分で 768/768 ブロックになり自動終了、`mygame/cs0.bin` (32MB) と `cs1.bin` (16MB) ができます。
 6. **MAME 形式に分割・照合**（MAME の `src/mame/sega/stv.cpp` を Raw 保存しておく）：
    ```
    python receiver/stv_receive.py --split puyosun -o mygame --mame stv.cpp
@@ -101,7 +102,7 @@ C は sh4 用 gcc で `-mb -m4-nofpu` で生成し、`sh-elf-as --isa=sh2` で S
 - **315-5838 搭載カート**（デカスリート等）：各 8MB バンクの末尾 16 バイト (0x7FFFF0〜0x7FFFFF) がチップのレジスタに置き換わり、ROM 本来の値が読めません。
   その 16 バイトの手前が埋め草パターン（"SEGA" 繰り返し等）なら `--split ... --fix-5838` でパターンを延長でき、デカスリートの IC2/IC4 はこれで MAME と一致しました。実データが入っている IC6 は補完できません。
 - 保護チップ (317-xxxx) 搭載カートは ROM 自体は読めますが、動作にはチップのエミュレーションが必要です。
-- 速度は約 190KB/s（48MB で約 4 分半）。2 Mbps の回線速度上限です。
+- 速度は実測約 170KB/s（48MB で約 5 分）。UART 2,000,000 bps・8N1 の上限（200KB/s）にほぼ張り付いています。
 - ST-V 以外（サターン本体）では動きません。カートエッジ信号表はサターン用変換基板の設計資料として docs に収録。
 
 ## 謝辞
@@ -113,9 +114,9 @@ MAME プロジェクト（stv.cpp / 315_5649.cpp の資料）。
 Burn `firmware/prebuilt/stv_dumper_sa5_fast_27c4002.bin` to a 27C4002-class EPROM and put it in the ST-V BIOS
 socket (IC8, keep your original!). Wire CN18 pin1 → 1kΩ → RP2040-Zero GP1, GP1 → 2kΩ → GND, CN18 pin3 → GND;
 copy `rp2040/stv_uart_bridge.uf2` to the RP2040-Zero (hold BOOT, plug USB, drop the file on `RPI-RP2`). Run `python receiver/stv_receive.py COMx -o out`, power on the ST-V;
-~4.5 min later you have `cs0.bin` (A-bus 0x02000000-0x03FFFFFF) and `cs1.bin` (0x04000000-0x04FFFFFF).
+~5 min later you have `cs0.bin` (A-bus 0x02000000-0x03FFFFFF) and `cs1.bin` (0x04000000-0x04FFFFFF).
 `--split <mame set> --mame stv.cpp` splits into MAME files and checks CRC32. The firmware contains no Sega code:
 it does its own cache/BSC/SCU/SMPC init (mirroring what the real BIOS does), parks the slave SH-2, copies itself
-to work RAM and streams the cartridge through the 315-5649's RS-422 channel at full line rate: every TXD1 write transmits
+to work RAM and streams the cartridge through the 315-5649's RS-422 channel (2,000,000 baud, 8N1) at close to the line's 200 KB/s ceiling: every TXD1 write transmits
 the TXD1 byte plus the pending TXD2 byte, so writing TXD2 then TXD1 sends 2 bytes per trigger (~190 KB/s). Verified: Puyo Puyo Sun (9/9), Print Club 2 '97 Winter (11/11), '98 Spring (8/8), Vol.7 Spring (5/5).
 Carts with the 315-5838 compression chip return the chip's registers instead of ROM for the last 16 bytes of each 8MB bank; `--fix-5838` extends a surrounding filler pattern over that window where possible.
