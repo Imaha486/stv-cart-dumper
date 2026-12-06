@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ST-V Cart Dumper GUI</title>
+<meta name="description" content="ST-V Cart Dumper の Windows GUI 版の使い方">
+<style>
+:root{--bg:#f6f4ee;--fg:#1d1d1b;--mute:#6b675e;--acc:#b5361b;--acc2:#1f6f8b;--card:#fffdf8;--line:#ddd7c8;--code:#eeeae0;--ok:#2d7a3a;--ng:#b5361b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8e6df;--mute:#9b978c;--acc:#ff8a65;--acc2:#6cc3dd;--card:#1e2126;--line:#33373d;--code:#262a30;--ok:#6fcf7f;--ng:#ff8a65}}
+:root[data-theme="dark"]{--bg:#15171a;--fg:#e8e6df;--mute:#9b978c;--acc:#ff8a65;--acc2:#6cc3dd;--card:#1e2126;--line:#33373d;--code:#262a30;--ok:#6fcf7f;--ng:#ff8a65}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 -apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:880px;margin:0 auto;padding:32px 16px 80px}
+h1{font-size:2rem;line-height:1.25;margin:0 0 8px}
+h1 small{display:block;font-size:1rem;color:var(--mute);font-weight:400;margin-top:6px}
+h2{font-size:1.35rem;margin:56px 0 12px;padding-top:16px;border-top:2px solid var(--acc);color:var(--acc)}
+h3{font-size:1.05rem;margin:28px 0 8px}
+p{margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:16px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.93rem}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+code,pre{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:.9em}
+code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;line-height:1.5}
+ol li,ul li{margin:4px 0}
+figure{margin:20px 0}figcaption{font-size:.88rem;color:var(--mute);margin-top:6px}
+figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;max-width:702px;display:block}
+a{color:var(--acc2)}
+.ok{color:var(--ok);font-weight:600}.ng{color:var(--ng);font-weight:600}
+footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+<main>
+<h1>ST-V Cart Dumper GUI<small>Windows 用：吸い出し → ゲーム判別 → MAME 形式で書き出し、を 1 画面で</small></h1>
+
+<p>コマンドライン版 <code>stv_receive.py</code> と同じ手順・同じ判定を、Python 無しで使える Windows アプリにしたものです。
+ハードの準備（ダンプ用 EPROM、RP2040-Zero、配線）は <a href="index.html">本編の解説</a> と同じです。</p>
+
+<div class="card">
+<strong>必要なもの</strong>
+<ul>
+<li>ビルド済みの <code>StvDumperGUI.exe</code>（Visual Studio 2026 でソリューションをビルド。<a href="#build">ビルド方法</a>）と .NET 8 Desktop Runtime</li>
+<li><strong>同じフォルダに MAME の <code>stv.cpp</code></strong>（無いと起動時にメッセージを出して終了します）<br>
+<a href="https://github.com/mamedev/mame/blob/master/src/mame/sega/stv.cpp">GitHub のページ</a>を「Raw」で表示し、<code>stv.cpp</code> という名前で保存</li>
+<li>ダンプ用 EPROM を差した ST-V と、ブリッジ UF2 を書き込んだ RP2040-Zero（または RP2350-Zero）</li>
+</ul>
+</div>
+
+<h2 id="dump">1. 吸い出し</h2>
+<figure>
+<img src="gui_dump.png" alt="吸い出し中の画面">
+<figcaption>COM ポートを選んで「吸い出し開始」、そのあと ST-V の電源を入れる。ST-V から届いたバナー文字列がログに出て、ブロック数・速度・bad・経過秒が更新される。</figcaption>
+</figure>
+<ol>
+<li>RP2040-Zero を USB でつなぎ、「更新」を押して COM ポートを選ぶ（複数ある場合はデバイスマネージャーで確認）</li>
+<li>「吸い出し開始」を押す。この時点では ST-V の電源はまだ入れない</li>
+<li>ST-V の電源を入れる。ログに <code>ST-V: ** ST-V CART DUMPER SA5 … **</code> と出て、進捗バーが進めば成功</li>
+<li>約 5 分で 768/768 になると、exe と同じフォルダの <code>temp\cs0.bin</code>（32MB）と <code>temp\cs1.bin</code>（16MB）に保存され、自動で判別に進みます</li>
+</ol>
+<p>「中止」しても途中結果は temp に残り、もう一度「吸い出し開始」で不足分だけ埋まります。前回吸い出したものを使い回すときは「前回の temp を読み込む」。</p>
+
+<h2 id="identify">2. ゲームの判別と書き出し</h2>
+<figure>
+<img src="gui_identify.png" alt="判別結果の画面">
+<figcaption>stv.cpp の全セットと照合し、一致数の多い順に表示。◎ が全ファイル一致。選ぶと ROM ごとの CRC と OK/NG、カートのヘッダ文字列が出る。</figcaption>
+</figure>
+<p>吸い出しが終わると自動で判別します。上の例では <code>pclub27s</code>（Print Club 2 Vol. 7 Spring）が <span class="ok">5/5 ◎</span>。
+その下に並ぶ Name Club 系は、素材 ROM を共有しているため一部が一致して見えているだけです。</p>
+<table>
+<tr><th>表示</th><th>意味</th></tr>
+<tr><td>◎ N/N</td><td>全ファイルが MAME の CRC32 と一致。このセット名で書き出せば MAME / SSF でそのまま動きます</td></tr>
+<tr><td>○ k/N</td><td>一部だけ一致。下のヘッダ表示を見てください：<br>
+<span class="ok">"SEGA ST-V …" と読める</span> → データは正常で、MAME 未収録のリビジョンの可能性<br>
+<span class="ng">文字が化けている</span> → 読み取り不良（カート端子の清掃、再試行、safe 版ファーム）</td></tr>
+</table>
+<p>「この名前で書き出し」で <code>out\&lt;セット名&gt;\</code> に MAME のファイル名で保存します。「ZIP も作る」にチェックがあれば <code>out\&lt;セット名&gt;.zip</code> も作られ、そのまま MAME の roms フォルダや SSF に渡せます。</p>
+<figure>
+<img src="gui_out.png" alt="出力フォルダ">
+<figcaption>書き出し結果。フォルダと ZIP の両方ができる。</figcaption>
+</figure>
+<p>「315-5838 搭載カートの末尾 16 バイトを埋め草で補完する」は、デカスリートのようにチップのレジスタで末尾が隠れる ROM について、手前が埋め草パターンのときだけ延長して CRC を合わせます（実データが入っている ROM は補完できず NG のままになります）。</p>
+
+<h2 id="custom">3. カスタム分割（玄人向け）</h2>
+<p>MAME に無いカートや、独自の切り出しをしたいときに使います。表に 1 行ずつ入力して「カスタム分割で書き出し」→ <code>out\custom\</code> に保存。</p>
+<table>
+<tr><th>列</th><th>内容</th></tr>
+<tr><td>開始 (hex)</td><td>48MB 空間でのオフセット。CS0 = <code>0x0000000</code>〜<code>0x1FFFFFF</code>、CS1 = <code>0x2000000</code>〜<code>0x2FFFFFF</code></td></tr>
+<tr><td>サイズ (hex)</td><td>出力ファイルのサイズ（8bit 形式のときは出力サイズ。読む範囲はその 2 倍）</td></tr>
+<tr><td>形式</td><td>16bit (WORD_SWAP) = MAME の 16bit ROM（2 バイト入れ替え）／8bit 奇数側 = ROM_LOAD16_BYTE の +1 側／8bit 偶数側／そのまま (RAW)</td></tr>
+<tr><td>ファイル名</td><td>任意</td></tr>
+</table>
+<p>「選択中セットの定義を表に入れる」を押すと、2 で選んだセットの定義が表に入るので、名前やサイズを変えて使う雛形にできます。</p>
+
+<h2 id="build">ビルド方法（Visual Studio 2026）</h2>
+<ol>
+<li>Visual Studio Installer で「.NET デスクトップ開発」が入っていることを確認</li>
+<li><code>gui/StvDumperGUI.sln</code> を開き、構成を Release にして「ソリューションのビルド」</li>
+<li><code>gui\StvDumperGUI\bin\Release\net8.0-windows\StvDumperGUI.exe</code> ができます。NuGet パッケージは使っていないのでオフラインでもビルドできます</li>
+</ol>
+<p>配布用に 1 ファイルにまとめるなら：</p>
+<pre><code>dotnet publish gui\StvDumperGUI -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true</code></pre>
+
+<h2 id="files">生成されるフォルダ</h2>
+<table>
+<tr><th>場所</th><th>内容</th></tr>
+<tr><td><code>temp\</code></td><td>吸い出した生データ <code>cs0.bin</code> / <code>cs1.bin</code> と <code>status.txt</code>（不足ブロックがあればその一覧）</td></tr>
+<tr><td><code>out\&lt;セット名&gt;\</code></td><td>MAME 形式に分割した ROM ファイル</td></tr>
+<tr><td><code>out\&lt;セット名&gt;.zip</code></td><td>同じ内容の ZIP</td></tr>
+<tr><td><code>out\custom\</code></td><td>カスタム分割の出力</td></tr>
+</table>
+
+<footer>ST-V Cart Dumper GUI — Imaha486 / MIT License。<a href="index.html">本編（ハードの準備・配線・技術メモ）へ戻る</a></footer>
+</main>
+</body>
+</html>

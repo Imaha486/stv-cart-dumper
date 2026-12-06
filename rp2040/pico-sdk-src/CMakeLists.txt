@@ -1,7 +1,11 @@
 cmake_minimum_required(VERSION 3.13)
 # set PICO_SDK_PATH in your environment (tested with pico-sdk 2.1.1)
-set(PICO_BOARD waveshare_rp2040_zero)
-include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+# RP2040-Zero : cmake ..  (default)
+# RP2350-Zero : cmake .. -DPICO_BOARD=waveshare_rp2350_zero -DPICO_PLATFORM=rp2350-arm-s
+if(NOT PICO_BOARD)
+  set(PICO_BOARD waveshare_rp2040_zero)
+endif()
+include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 project(stv_uart_bridge C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 pico_sdk_init()

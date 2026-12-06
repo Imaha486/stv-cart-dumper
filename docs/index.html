@@ -64,9 +64,9 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <nav class="card toc">
 <a href="#parts">1. 必要なもの</a><br>
 <a href="#wiring">2. 配線</a><br>
-<a href="#steps">3. 手順</a><br>
+<a href="#steps">3. 手順（GUI 版・推奨）</a><br>
 <a href="#screen">4. 画面の見方</a><br>
-<a href="#verify">5. MAME との照合</a><br>
+<a href="#verify">5. 上級者向け：コマンドライン版</a><br>
 <a href="#trouble">6. うまくいかないとき</a><br>
 <a href="#how">7. しくみ</a><br>
 <a href="#limits">8. 制限事項</a><br>
@@ -77,10 +77,10 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <ul>
 <li><strong>ST-V マザーボード</strong>（BIOS IC8 がソケットのもの。171-6847C で確認）</li>
 <li><strong>ROM ライタ</strong>（XGecu T48 で確認。27C4002 を扱えるものなら可）と <strong>27C4002 / 27C240 互換 EPROM</strong>（4Mbit, 256K×16, DIP40）。M27C4002-10F1 で動作確認。UV 消去型なら消して再利用可</li>
-<li><strong>RP2040-Zero</strong>（Waveshare または互換品）。FT232R などの USB シリアルは 2 Mbps で取りこぼすため不可</li>
-<li>抵抗 <strong>1kΩ</strong> と <strong>2kΩ</strong>（RS-422 の 5V 出力を 3.3V に分圧）</li>
+<li><strong>RP2040-Zero</strong>（Waveshare または互換品）と抵抗 <strong>1kΩ</strong>・<strong>2kΩ</strong>（RS-422 の 5V 出力を 3.3V に分圧）。FT232R などの USB シリアルは 2 Mbps で取りこぼすため不可</li>
+<li>または <strong>RP2350-Zero</strong>：GPIO が 5V トレラントなので抵抗なしで CN18 pin1 → GP1 を直結できます（<code>rp2040/stv_uart_bridge_rp2350.uf2</code> を使用。USB を先につないでから ST-V の電源を入れること）</li>
 <li>CN18 用 JST NH 6P ハウジング＋コンタクト、またはジャンパ線</li>
-<li>Python 3 と pyserial（<code>pip install pyserial</code>）が入った PC</li>
+<li>Windows PC。GUI 版は <strong>.NET 8 Desktop Runtime</strong> が必要（無ければ起動時に案内が出ます）。コマンドライン版を使う場合は Python 3 と pyserial</li>
 </ul>
 
 <h2 id="wiring">2. 配線</h2>
@@ -139,18 +139,21 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 </figure>
 <p>CN18 のピン番号は基板シルクの「1」側から数えます。IC18 (SN75179BP) の pin5 (Y) が CN18 pin1、pin6 (Z) が pin2 です。テスターで IC18 pin5 ↔ CN18 pin1 の導通を確認しておくと確実です。</p>
 
-<h2 id="steps">3. 手順</h2>
+<h2 id="steps">3. 手順（GUI 版・推奨）</h2>
 <ol>
 <li><strong>自分の BIOS を保管</strong>：電源を切って IC8 を抜き、ROM ライタで読んでファイル保存。元に戻すとき必要です。</li>
 <li><strong>ファームを焼く</strong>：<code>firmware/prebuilt/stv_dumper_sa5_fast_27c4002.bin</code> をそのまま EPROM に焼きます（バイトスワップ不要）。IC8 に向きを合わせて差します（切り欠き位置は元の ROM と同じ）。</li>
-<li><strong>RP2040-Zero</strong>：BOOT ボタンを押したまま USB を PC につなぐと <code>RPI-RP2</code> という USB ドライブが現れるので、<code>rp2040/stv_uart_bridge.uf2</code> をコピーします。自動で再起動して COM ポートになります（LED 青＝待機、緑＝受信中）。Arduino IDE は不要です。同梱の Arduino 版スケッチは 170KB/s に追いつけず取りこぼすため、必ず UF2 版を使ってください。</li>
-<li><strong>配線</strong>して、RP2040-Zero を PC に USB 接続。デバイスマネージャーで COM 番号を確認。</li>
-<li><strong>受信開始</strong>（ST-V の電源はまだ入れない）：
-<pre><code>python receiver/stv_receive.py COM9 -o mygame</code></pre>
-<code>listening on COM9</code> と出たら ST-V の電源 ON。</li>
-<li>画面に <code>** ST-V CART DUMPER SA5 ... **</code> と出て <code>[ n/768 blocks]</code> が進めば成功。約 5 分で自動終了し、<code>mygame/cs0.bin</code>（CS0 32MB）と <code>cs1.bin</code>（CS1 16MB）、<code>status.txt</code> ができます。</li>
+<li><strong>RP2040-Zero</strong>：BOOT ボタンを押したまま USB を PC につなぐと <code>RPI-RP2</code> という USB ドライブが現れるので、<code>rp2040/stv_uart_bridge.uf2</code> をコピーします（RP2350-Zero なら <code>stv_uart_bridge_rp2350.uf2</code>）。自動で再起動して COM ポートになります（LED 青＝待機、緑＝受信中）。</li>
+<li><strong>配線</strong>して（上の図）、RP2040-Zero を PC に USB 接続。</li>
+<li><strong>GUI の準備</strong>：Release の zip を展開した <code>gui/</code> フォルダに、MAME の <code>stv.cpp</code> を置きます（<a href="https://github.com/mamedev/mame/blob/master/src/mame/sega/stv.cpp">GitHub のページ</a>を「Raw」で表示し、<code>stv.cpp</code> という名前で保存）。無いと起動時にメッセージが出て終了します。</li>
+<li><strong>吸い出し</strong>：<code>gui/StvDumperGUI.exe</code> を起動 → COM ポートを選んで「吸い出し開始」→ ST-V の電源 ON。ログに <code>** ST-V CART DUMPER SA5 … **</code> と出て進捗バーが進めば成功。約 5 分で完了し、自動で stv.cpp と照合してゲームを判別します。</li>
+<li><strong>書き出し</strong>：判別結果の先頭が ◎（全ファイル一致）なら「この名前で書き出し」。<code>gui/out/&lt;セット名&gt;/</code> に MAME のファイル名で保存され、<code>&lt;セット名&gt;.zip</code> もできます。そのまま MAME や SSF に渡せます。</li>
 <li>終わったら ST-V の電源を切り、<strong>元の BIOS に戻す</strong>。</li>
 </ol>
+<figure>
+<img src="gui_identify.png" alt="GUI 版の判別画面" style="max-width:702px;width:100%;height:auto;border:1px solid var(--line);border-radius:8px">
+<figcaption>GUI 版の判別画面。一致数の多い順に並び、◎ が全ファイル一致。ROM ごとの CRC とカートのヘッダ文字列も表示されます。詳しくは <a href="gui.html">GUI 版の使い方</a>。</figcaption>
+</figure>
 
 <h2 id="screen">4. 画面の見方</h2>
 <p>ファームは VDP2 の背景色だけで状態を表示します（モニタがなくても動作しますが、あると切り分けが楽です）。</p>
@@ -164,23 +167,28 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <tr><td>白</td><td>1 周（48MB）送信完了。約 4 秒後に先頭から再送</td></tr>
 </table>
 
-<h2 id="verify">5. MAME との照合</h2>
-<p>MAME のソース <code>src/mame/sega/stv.cpp</code>（GitHub で Raw 表示して保存）を同じフォルダに置き、セット名を指定します：</p>
-<pre><code>python receiver/stv_receive.py --split puyosun  -o mygame --mame stv.cpp
-python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp</code></pre>
-<p>各 ROM ファイルが MAME のファイル名で書き出され、CRC32 が一致すれば <code>OK</code>、全部一致で <code>ALL MATCH</code>。
-セットが分からないカートは <code>--split</code> なしで実行すると 4MB ごとの CRC32 一覧が出るので、stv.cpp を検索して特定できます。</p>
+<h2 id="verify">5. 上級者向け：コマンドライン版（Python）</h2>
+<p>Windows 以外や自動化には <code>receiver/stv_receive.py</code>（Python 3 + pyserial）が使えます。GUI と同じプロトコル・同じ判定です。</p>
+<pre><code>pip install pyserial
+python receiver/stv_receive.py COM9 -o mygame                          # 受信 → mygame/cs0.bin (32MB), cs1.bin (16MB)
+python receiver/stv_receive.py --split puyosun  -o mygame --mame stv.cpp    # MAME 形式に分割・CRC 照合
+python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp --fix-5838</code></pre>
+<p>セット名は stv.cpp の <code>ROM_START( xxx )</code> の名前。各 ROM が MAME のファイル名で書き出され、CRC32 が一致すれば <code>OK</code>、全部一致で <code>ALL MATCH</code>。
+セットが分からないカートは <code>--split</code> なしで実行すると 4MB ごとの CRC32 一覧が出ます。不一致があるとカートのヘッダ文字列を表示し、
+「<code>SEGA ST-V</code> と読める＝別リビジョン」「文字化け＝読み取り不良」の判別ヒントを出します。</p>
 <p><code>cs0.bin</code>/<code>cs1.bin</code> は SH-2 から見たバイト順（ビッグエンディアン）です。MAME の 16bit ROM (ROM_LOAD16_WORD_SWAP) は 2 バイト入れ替え、
-8bit ROM (ROM_LOAD16_BYTE) は奇数バイト側、という変換を <code>--split</code> が行います。</p>
+8bit ROM (ROM_LOAD16_BYTE) は奇数バイト側、という変換を <code>--split</code>（GUI では書き出し）が行います。</p>
 
 <h2 id="trouble">6. うまくいかないとき</h2>
 <table>
 <tr><th>症状</th><th>見るところ</th></tr>
-<tr><td>文字も出ず <code>rx 0 bytes</code></td><td>COM 番号、GP1 への配線、GND 共通化。RP2040 のスケッチが入っているか（Tera Term 等で COM を開いたままにしていないか）</td></tr>
+<tr><td>文字も出ず受信バイトが増えない</td><td>COM 番号、GP1 への配線、GND 共通化。RP2040 に UF2 が入っているか（Tera Term 等で COM を開いたままにしていないか）</td></tr>
 <tr><td>文字は出るがブロックが進まない</td><td>カートの接触。CN1 の端子清掃。画面の色が変化しているか</td></tr>
-<tr><td><code>bad=</code> が増え続ける</td><td>RP2040-Zero が UF2 版か確認（Arduino 版は追いつかない）。受信スクリプトが最新か。それでも出るなら <code>stv_dumper_sa5_safe_27c4002.bin</code> に焼き替え。分圧抵抗の接触</td></tr>
+<tr><td><code>bad=</code> が増え続ける</td><td>RP2040-Zero が UF2 版か確認（Arduino 版は追いつかない）。それでも出るなら <code>stv_dumper_sa5_safe_27c4002.bin</code> に焼き替え。分圧抵抗の接触</td></tr>
+<tr><td>GUI が「stv.cpp が見つかりません」で終了する</td><td>exe と同じフォルダに <code>stv.cpp</code> を置く（拡張子が <code>.cpp.txt</code> になっていないか確認）</td></tr>
+<tr><td>GUI が起動しない／.NET の案内が出る</td><td>.NET 8 Desktop Runtime (x64) をインストール</td></tr>
 <tr><td>特定の IC だけ CRC 不一致</td><td>NG の IC のアドレス範囲からカートエッジのどのピンかを推定して清掃。315-5838 搭載カートは <a href="#limits">制限事項</a>参照</td></tr>
-<tr><td>途中で止めた／ブロック不足</td><td>同じコマンドをもう一度。既存の cs0/cs1 に不足分だけ追記されます（<code>status.txt</code> に不足一覧）</td></tr>
+<tr><td>途中で止めた／ブロック不足</td><td>もう一度「吸い出し開始」（CLI なら同じコマンド）。不足分だけ埋まります（<code>status.txt</code> に不足一覧）</td></tr>
 </table>
 
 <h2 id="how">7. しくみ</h2>
