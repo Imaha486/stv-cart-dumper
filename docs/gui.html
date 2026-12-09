@@ -42,7 +42,7 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <div class="card">
 <strong>必要なもの</strong>
 <ul>
-<li>ビルド済みの <code>StvDumperGUI.exe</code>（Visual Studio 2026 でソリューションをビルド。<a href="#build">ビルド方法</a>）と .NET 8 Desktop Runtime</li>
+<li>ビルド済みの <code>StvDumperGUI.exe</code>（Visual Studio 2026 でソリューションをビルド。<a href="#build">ビルド方法</a>）と .NET 10 Desktop Runtime</li>
 <li><strong>同じフォルダに MAME の <code>stv.cpp</code></strong>（無いと起動時にメッセージを出して終了します）<br>
 <a href="https://github.com/mamedev/mame/blob/master/src/mame/sega/stv.cpp">GitHub のページ</a>を「Raw」で表示し、<code>stv.cpp</code> という名前で保存</li>
 <li>ダンプ用 EPROM を差した ST-V と、ブリッジ UF2 を書き込んだ RP2040-Zero（または RP2350-Zero）</li>
@@ -57,7 +57,7 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <ol>
 <li>RP2040-Zero を USB でつなぎ、「更新」を押して COM ポートを選ぶ（複数ある場合はデバイスマネージャーで確認）</li>
 <li>「吸い出し開始」を押す。この時点では ST-V の電源はまだ入れない</li>
-<li>ST-V の電源を入れる。ログに <code>ST-V: ** ST-V CART DUMPER SA5 … **</code> と出て、進捗バーが進めば成功</li>
+<li>ST-V の電源を入れる。ログに <code>ST-V: ** ST-V CART DUMPER SA7 … **</code> と出て、進捗バーが進めば成功。48MB のあと「315-5838 の確認中 …」と出て、チップ搭載カートならチップ経由の読み直し（区画ごとに約 50 秒）が続きます</li>
 <li>約 5 分で 768/768 になると、exe と同じフォルダの <code>temp\cs0.bin</code>（32MB）と <code>temp\cs1.bin</code>（16MB）に保存され、自動で判別に進みます</li>
 </ol>
 <p>「中止」しても途中結果は temp に残り、もう一度「吸い出し開始」で不足分だけ埋まります。前回吸い出したものを使い回すときは「前回の temp を読み込む」。</p>
@@ -81,7 +81,7 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <img src="gui_out.png" alt="出力フォルダ">
 <figcaption>書き出し結果。フォルダと ZIP の両方ができる。</figcaption>
 </figure>
-<p>「315-5838 搭載カートの末尾 16 バイトを埋め草で補完する」は、デカスリートのようにチップのレジスタで末尾が隠れる ROM について、手前が埋め草パターンのときだけ延長して CRC を合わせます（実データが入っている ROM は補完できず NG のままになります）。</p>
+<p>315-5838 搭載カート（デカスリート等）では、吸い出しの最後にチップ経由の読み直しが自動で行われ、ログに「315-5838: あり（区画 0,1,2） 対応表 65536/65536 矛盾 0 末尾復元 3/3 区画」のように出ます。これでチップに隠れていた末尾 16 バイトが埋まり、そのまま判別で CRC が一致します（経過は <code>temp\chip_report.txt</code>）。「315-5838 … 埋め草で補完する」のチェックは、チップが応答しなかったときの保険で、手前が埋め草パターンのときだけ延長します。</p>
 
 <h2 id="custom">3. カスタム分割（玄人向け）</h2>
 <p>MAME に無いカートや、独自の切り出しをしたいときに使います。表に 1 行ずつ入力して「カスタム分割で書き出し」→ <code>out\custom\</code> に保存。</p>
@@ -98,7 +98,7 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <ol>
 <li>Visual Studio Installer で「.NET デスクトップ開発」が入っていることを確認</li>
 <li><code>gui/StvDumperGUI.sln</code> を開き、構成を Release にして「ソリューションのビルド」</li>
-<li><code>gui\StvDumperGUI\bin\Release\net8.0-windows\StvDumperGUI.exe</code> ができます。NuGet パッケージは使っていないのでオフラインでもビルドできます</li>
+<li><code>gui\StvDumperGUI\bin\Release\net10.0-windows\StvDumperGUI.exe</code> ができます。NuGet パッケージは使っていないのでオフラインでもビルドできます</li>
 </ol>
 <p>配布用に 1 ファイルにまとめるなら：</p>
 <pre><code>dotnet publish gui\StvDumperGUI -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true</code></pre>

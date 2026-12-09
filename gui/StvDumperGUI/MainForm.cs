@@ -26,7 +26,7 @@ public sealed class MainForm : Form
     readonly TextBox txtLog = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 640, Height = 90, Font = new Font("Consolas", 9) };
 
     // --- identify group
-    readonly CheckBox chkFix = new() { Text = "315-5838 搭載カートの末尾 16 バイトを埋め草で補完する", AutoSize = true, Checked = true };
+    readonly CheckBox chkFix = new() { Text = "315-5838 搭載カートの末尾 16 バイトを埋め草で補完する（チップ経由の復元ができなかったときの保険）", AutoSize = true, Checked = true };
     readonly Button btnIdentify = new() { Text = "ゲームを判別", Width = 120, Height = 30, Enabled = false };
     readonly ListBox lbSets = new() { Width = 640, Height = 110, Font = new Font("Consolas", 9) };
     readonly ListView lvRoms = new() { View = View.Details, FullRowSelect = true, Width = 640, Height = 170, Font = new Font("Consolas", 9) };
@@ -145,19 +145,30 @@ public sealed class MainForm : Form
         {
             pb.Value = Math.Min(pb.Maximum, s.Blocks);
             double kbs = s.Seconds > 0 ? s.Bytes / s.Seconds / 1024 : 0;
-            lblStat.Text = $"{s.Blocks} / {s.Total} ブロック   受信 {s.Bytes / 1024:N0} KB   {kbs:F1} KB/s   bad={s.Bad}   {s.Seconds:F0} 秒" + (s.Passes > 0 ? $"   {s.Passes} 周目完了" : "");
+            lblStat.Text = $"{s.Blocks} / {s.Total} ブロック   受信 {s.Bytes / 1024:N0} KB   {kbs:F1} KB/s   bad={s.Bad}   {s.Seconds:F0} 秒"
+                + (s.ChipRecords > 0 ? $"   315-5838 経由 {s.ChipRecords} ブロック" : "")
+                + (s.Passes > 0 ? $"   {s.Passes} 周目完了" : "")
+                + (s.Blocks >= s.Total ? "   （315-5838 の確認中 …）" : "");
             if (!string.IsNullOrWhiteSpace(s.Text)) foreach (var line in s.Text.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries)) Log("ST-V: " + line.Trim());
+            if (!string.IsNullOrWhiteSpace(s.ChipText)) foreach (var line in s.ChipText.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Log(line);
         });
         try
         {
             await Task.Run(() => rx.Run(port, prog, _cts.Token));
             Directory.CreateDirectory(TempDir);
+            Chip5838.Result? chipRes = null;
+            if (rx.Complete && rx.Chip.Count > 0)
+            {
+                lblStat.Text = "315-5838 の対応表を作成中 …";
+                chipRes = await Task.Run(() => Chip5838.Recover(rx.Cs0, rx.Cs1, rx.Chip, rx.ChipRecords, TempDir));
+                foreach (var line in chipRes.Report.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Log(line.TrimEnd());
+            }
             rx.Save(TempDir);
             if (rx.Complete)
             {
-                Log($"吸い出し完了。temp\\cs0.bin / cs1.bin に保存しました。");
+                Log($"吸い出し完了。temp\\cs0.bin / cs1.bin に保存しました。" + (chipRes != null ? "  " + chipRes.Summary : "  315-5838: なし（通常のカート）"));
                 _img = new CartImage(rx.Cs0, rx.Cs1);
-                lblStat.Text += "   完了";
+                lblStat.Text += "   完了" + (chipRes != null ? "   " + chipRes.Summary : "");
                 btnIdentify.Enabled = true; btnCustom.Enabled = true;
                 await IdentifyAsync();
             }

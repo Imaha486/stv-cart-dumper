@@ -11,5 +11,5 @@ def make(ticks,name):
     img=bytearray(b'\xff'*0x80000); img[:len(rom)]=rom; img[PAY:PAY+len(p)]=p
     sw=bytearray(len(img)); sw[0::2]=img[1::2]; sw[1::2]=img[0::2]
     open(name,'wb').write(sw); print(name,'crc32 %08x'%(zlib.crc32(sw)&0xffffffff),'payload',len(p))
-make(38,'stv_dumper_sa5_fast_27c4002.bin')   # 10.6us per 2 bytes -> ~4.5 min
-make(48,'stv_dumper_sa5_safe_27c4002.bin')   # 13.4us per 2 bytes -> ~5.5 min
+make(38,'stv_dumper_sa7_fast_27c4002.bin')   # 10.6us per 2 bytes -> ~4.5 min
+make(48,'stv_dumper_sa7_safe_27c4002.bin')   # 13.4us per 2 bytes -> ~5.5 min

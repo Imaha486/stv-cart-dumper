@@ -57,7 +57,7 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <tr><td>プリント倶楽部2 '97 Winter</td><td>837-12765-12（LH28F016 フラッシュ×11）</td><td class="ok">MAME prc297wi 11/11 一致</td></tr>
 <tr><td>プリント倶楽部2 '98 Spring</td><td>LH28F016 フラッシュ×8</td><td class="ok">MAME prc298sp 8/8 一致</td></tr>
 <tr><td>プリント倶楽部2 Vol.7 Spring</td><td>LH28F016 フラッシュ×5</td><td><span class="ok">MAME pclub27s 5/5 一致</span>（応答の遅いチップ。2 回読みで解決）</td></tr>
-<tr><td>デカスリート</td><td>315-5838 圧縮チップ搭載</td><td><span class="ok">6 枚中 5 枚一致</span>（IC2/IC4 は <code>--fix-5838</code> で補完）、<span class="ng">IC6</span> は末尾 16 バイトがチップに隠され補完不可</td></tr>
+<tr><td>デカスリート</td><td>315-5838 圧縮チップ搭載</td><td><span class="ok">MAME 6/6 ファイル CRC 一致</span>（v1.3：チップに隠された末尾 16 バイトをチップ経由で復元）</td></tr>
 </table>
 </div>
 
@@ -80,13 +80,13 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <li><strong>RP2040-Zero</strong>（Waveshare または互換品）と抵抗 <strong>1kΩ</strong>・<strong>2kΩ</strong>（RS-422 の 5V 出力を 3.3V に分圧）。FT232R などの USB シリアルは 2 Mbps で取りこぼすため不可</li>
 <li>または <strong>RP2350-Zero</strong>：GPIO が 5V トレラントなので抵抗なしで CN18 pin1 → GP1 を直結できます（<code>rp2040/stv_uart_bridge_rp2350.uf2</code> を使用。USB を先につないでから ST-V の電源を入れること）</li>
 <li>CN18 用 JST NH 6P ハウジング＋コンタクト、またはジャンパ線</li>
-<li>Windows PC。GUI 版は <strong>.NET 8 Desktop Runtime</strong> が必要（無ければ起動時に案内が出ます）。コマンドライン版を使う場合は Python 3 と pyserial</li>
+<li>Windows PC。GUI 版は <strong>.NET 10 Desktop Runtime</strong> が必要（無ければ起動時に案内が出ます）。コマンドライン版を使う場合は Python 3 と pyserial</li>
 </ul>
 
 <h2 id="wiring">2. 配線</h2>
 <figure>
 <img src="photo_setup.jpg" alt="実際の接続例" style="width:100%;height:auto;border:1px solid var(--line);border-radius:8px" loading="lazy">
-<figcaption>実際の接続例。IC8 にダンプ用 EPROM（ラベル「ST-V Dumper sa5」）、CN18 から黄（TX+）と黒（GND）の 2 本をブレッドボード上の RP2040-Zero へ。カートはプリント倶楽部2 Vol.7 Spring。</figcaption>
+<figcaption>実際の接続例。IC8 にダンプ用 EPROM（ラベル「ST-V Dumper」）、CN18 から黄（TX+）と黒（GND）の 2 本をブレッドボード上の RP2040-Zero へ。カートはプリント倶楽部2 Vol.7 Spring。</figcaption>
 </figure>
 <figure>
 <svg viewBox="0 0 820 300" width="100%" role="img" aria-label="CN18 から分圧抵抗を経て RP2040-Zero GP1 へ接続する配線図">
@@ -142,11 +142,11 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <h2 id="steps">3. 手順（GUI 版・推奨）</h2>
 <ol>
 <li><strong>自分の BIOS を保管</strong>：電源を切って IC8 を抜き、ROM ライタで読んでファイル保存。元に戻すとき必要です。</li>
-<li><strong>ファームを焼く</strong>：<code>firmware/prebuilt/stv_dumper_sa5_fast_27c4002.bin</code> をそのまま EPROM に焼きます（バイトスワップ不要）。IC8 に向きを合わせて差します（切り欠き位置は元の ROM と同じ）。</li>
+<li><strong>ファームを焼く</strong>：<code>firmware/prebuilt/stv_dumper_sa7_fast_27c4002.bin</code> をそのまま EPROM に焼きます（バイトスワップ不要）。IC8 に向きを合わせて差します（切り欠き位置は元の ROM と同じ）。</li>
 <li><strong>RP2040-Zero</strong>：BOOT ボタンを押したまま USB を PC につなぐと <code>RPI-RP2</code> という USB ドライブが現れるので、<code>rp2040/stv_uart_bridge.uf2</code> をコピーします（RP2350-Zero なら <code>stv_uart_bridge_rp2350.uf2</code>）。自動で再起動して COM ポートになります（LED 青＝待機、緑＝受信中）。</li>
 <li><strong>配線</strong>して（上の図）、RP2040-Zero を PC に USB 接続。</li>
 <li><strong>GUI の準備</strong>：Release の zip を展開した <code>gui/</code> フォルダに、MAME の <code>stv.cpp</code> を置きます（<a href="https://github.com/mamedev/mame/blob/master/src/mame/sega/stv.cpp">GitHub のページ</a>を「Raw」で表示し、<code>stv.cpp</code> という名前で保存）。無いと起動時にメッセージが出て終了します。</li>
-<li><strong>吸い出し</strong>：<code>gui/StvDumperGUI.exe</code> を起動 → COM ポートを選んで「吸い出し開始」→ ST-V の電源 ON。ログに <code>** ST-V CART DUMPER SA5 … **</code> と出て進捗バーが進めば成功。約 5 分で完了し、自動で stv.cpp と照合してゲームを判別します。</li>
+<li><strong>吸い出し</strong>：<code>gui/StvDumperGUI.exe</code> を起動 → COM ポートを選んで「吸い出し開始」→ ST-V の電源 ON。ログに <code>** ST-V CART DUMPER SA7 … **</code> と出て進捗バーが進めば成功。約 5 分で完了し（315-5838 搭載カートはチップ経由の読み直しで +1〜3 分）、自動で stv.cpp と照合してゲームを判別します。</li>
 <li><strong>書き出し</strong>：判別結果の先頭が ◎（全ファイル一致）なら「この名前で書き出し」。<code>gui/out/&lt;セット名&gt;/</code> に MAME のファイル名で保存され、<code>&lt;セット名&gt;.zip</code> もできます。そのまま MAME や SSF に渡せます。</li>
 <li>終わったら ST-V の電源を切り、<strong>元の BIOS に戻す</strong>。</li>
 </ol>
@@ -172,7 +172,7 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <pre><code>pip install pyserial
 python receiver/stv_receive.py COM9 -o mygame                          # 受信 → mygame/cs0.bin (32MB), cs1.bin (16MB)
 python receiver/stv_receive.py --split puyosun  -o mygame --mame stv.cpp    # MAME 形式に分割・CRC 照合
-python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp --fix-5838</code></pre>
+python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp</code></pre>
 <p>セット名は stv.cpp の <code>ROM_START( xxx )</code> の名前。各 ROM が MAME のファイル名で書き出され、CRC32 が一致すれば <code>OK</code>、全部一致で <code>ALL MATCH</code>。
 セットが分からないカートは <code>--split</code> なしで実行すると 4MB ごとの CRC32 一覧が出ます。不一致があるとカートのヘッダ文字列を表示し、
 「<code>SEGA ST-V</code> と読める＝別リビジョン」「文字化け＝読み取り不良」の判別ヒントを出します。</p>
@@ -184,10 +184,10 @@ python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp --fix-5
 <tr><th>症状</th><th>見るところ</th></tr>
 <tr><td>文字も出ず受信バイトが増えない</td><td>COM 番号、GP1 への配線、GND 共通化。RP2040 に UF2 が入っているか（Tera Term 等で COM を開いたままにしていないか）</td></tr>
 <tr><td>文字は出るがブロックが進まない</td><td>カートの接触。CN1 の端子清掃。画面の色が変化しているか</td></tr>
-<tr><td><code>bad=</code> が増え続ける</td><td>RP2040-Zero が UF2 版か確認（Arduino 版は追いつかない）。それでも出るなら <code>stv_dumper_sa5_safe_27c4002.bin</code> に焼き替え。分圧抵抗の接触</td></tr>
+<tr><td><code>bad=</code> が増え続ける</td><td>RP2040-Zero が UF2 版か確認（Arduino 版は追いつかない）。それでも出るなら <code>stv_dumper_sa7_safe_27c4002.bin</code> に焼き替え。分圧抵抗の接触</td></tr>
 <tr><td>GUI が「stv.cpp が見つかりません」で終了する</td><td>exe と同じフォルダに <code>stv.cpp</code> を置く（拡張子が <code>.cpp.txt</code> になっていないか確認）</td></tr>
-<tr><td>GUI が起動しない／.NET の案内が出る</td><td>.NET 8 Desktop Runtime (x64) をインストール</td></tr>
-<tr><td>特定の IC だけ CRC 不一致</td><td>NG の IC のアドレス範囲からカートエッジのどのピンかを推定して清掃。315-5838 搭載カートは <a href="#limits">制限事項</a>参照</td></tr>
+<tr><td>GUI が起動しない／.NET の案内が出る</td><td>.NET 10 Desktop Runtime (x64) をインストール</td></tr>
+<tr><td>特定の IC だけ CRC 不一致</td><td>NG の IC のアドレス範囲からカートエッジのどのピンかを推定して清掃。315-5838 搭載カートは <a href="#chip">7.5</a> 参照</td></tr>
 <tr><td>途中で止めた／ブロック不足</td><td>もう一度「吸い出し開始」（CLI なら同じコマンド）。不足分だけ埋まります（<code>status.txt</code> に不足一覧）</td></tr>
 </table>
 
@@ -205,14 +205,25 @@ python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp --fix-5
 </ol>
 <h3>プロトコル</h3>
 <pre><code>'STVD' addr(4,BE) len(4,BE) data[len] sum32   sum32 = 16bit ワードの総和
+'STVT' id(4) addr(4,BE) len(4,BE) data[len] sum32   315-5838 経由の読み出し（下記）
 'STVE'                                        1 周終了</code></pre>
 <p>受信側はチェックサムで壊れたブロックを捨て、次の周回で埋めます。ビット化けに対して再送要求なしで収束するので、片方向通信で済みます。</p>
 <h3>受信側</h3>
 <p>RP2040-Zero は UART0 (GP1, 2,000,000bps) を割り込みで 64KB のリングバッファに受け、USB CDC へ素通しするだけ。PC の <code>stv_receive.py</code> がブロックを組み立てます。</p>
 
+<h3 id="chip">7.5 315-5838 搭載カート（デカスリート、ネーム倶楽部、一部のプリント倶楽部）</h3>
+<p>このチップは各 8MB 区画の末尾 16 バイト（区画 + 0x7FFFF0〜、A-bus では 0x027FFFF0 / 0x02FFFFF0 / 0x037FFFF0〜）をレジスタとして横取りするため、CPU から普通に読むとそこだけ ROM 本来の値が得られません。一方でチップ自身は ROM を直接読み、「ハフマン展開 ＋ 16bit 語の暗号解除」をして返す機能を持っています。v1.3 のファームはそれを利用して、隠れた 16 バイトをチップに読ませます。</p>
+<ol>
+<li>通常のダンプ（48MB）のあと、<code>0x04200000</code> に 16bit で 2 を書いてチップを有効化（1 で ROM 読みに戻る）</li>
+<li>各 8MB 区画で、区画 + 0x7FFFF0 のレジスタ（+0/+2 = 読み出し位置、+4 = 表の選択、+6 = 表のデータ、+8 = 32bit の出力）に<strong>素通し表</strong>（符号長表 <code>0x0800,0x0000</code>×12、記号表 <code>0x0001,0x0203,…,0xFEFF</code>）を書き、位置 0x400000 から 64 バイト探り読み。全部同じ語ならその区画にチップは無いとみなす</li>
+<li>応答があれば、末尾を 3 通り（0x7FFF00 / 0x7FFFF0 / 0x7FFFE0 から）と、区画全体 8MB をチップ経由で読んで <code>'STVT'</code> レコードで送る</li>
+</ol>
+<p>素通し表なので展開は起きず、チップの出力は「暗号を解いただけの ROM 語の列」です。暗号は 16bit 語ごとに独立で、ネーム倶楽部とデカスリートで式が違う（カートごとの鍵がある）ことが分かっていますが、区画の残り 8MB で「生の語 → チップの出力」の対応表が作れるので、受信側はそれを逆引きして隠れた 8 語を復元し、<code>cs0.bin</code>/<code>cs1.bin</code> に当てます。GUI は結果を「315-5838: あり（区画 0,1,2） 対応表 65536/65536 矛盾 0 末尾復元 3/3 区画」のように表示し、<code>temp\chip_report.txt</code> に経過、<code>temp\chip\</code> にチップ経由の生データと対応表を残します。デカスリートではこれで IC6 を含む 6/6 が MAME と一致しました。チップの無いカートでは探り読みが無応答になるだけです。</p>
+<p>レジスタの使い方と有効化の手順は、ネーム倶楽部 Ver.2 のプログラム解析で確定したものです（NameClubEmu プロジェクトの協力）。</p>
+
 <h2 id="limits">8. 制限事項</h2>
 <ul>
-<li><strong>315-5838 搭載カート</strong>（デカスリート等）：各 8MB バンクの末尾 16 バイト（A-bus 0x027FFFF0 / 0x02FFFFF0 / 0x037FFFF0〜）がチップのレジスタに置き換わり、ROM 本来の値は読めません。ダンプを見るとその 16 バイトだけ周囲と無関係な値になっています。手前が埋め草パターン（"SEGA" の繰り返し等）なら <code>--split ... --fix-5838</code> でパターンを延長でき、デカスリートの IC2/IC4 はこれで MAME と一致しました。実データが入っている IC6 は補完できず、そこだけ NG になります。</li>
+<li><strong>315-5838 搭載カート</strong>：v1.3 でチップ経由の復元に対応（<a href="#chip">7.5</a>）。チップが応答しないカートでは従来どおり末尾 16 バイトが読めず、手前が埋め草パターン（"SEGA" の繰り返し等）のときだけ <code>--fix-5838</code>／GUI のチェックボックスで補完できます。対応表に無い語（区画内に一度も現れない値）が末尾にあった場合も、その語は復元できません。</li>
 <li>保護チップ (317-xxxx) 搭載カートの ROM は読めますが、動作にはチップのエミュレーションが別途必要です。</li>
 <li>カート上の EEPROM (AT28C16 等、設定保存用) はカートのアドレス空間外なので対象外です。</li>
 <li>速度は実測約 170KB/s（48MB で約 5 分）。UART 2,000,000 bps・8N1 の理論上限 200KB/s にほぼ張り付いています。</li>

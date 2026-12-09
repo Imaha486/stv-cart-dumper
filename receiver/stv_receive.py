@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-ST-V cartridge dump receiver  (for stv_dumpbios_*_27c4002.bin + RP2040-Zero UART bridge)
+ST-V cartridge dump receiver  (for stv_dumper_sa7_*_27c4002.bin + RP2040-Zero UART bridge)
 
 usage:
   python stv_receive.py COM9                 # receive to ./dump/
@@ -10,7 +10,12 @@ usage:
 
 Block format (big-endian, sent by the dump BIOS at 2,000,000 bps 8N1):
   'STVD' addr(4) len(4) data(len) sum(4)     sum = 32-bit sum of all 16-bit words in data
+  'STVT' id(4) addr(4) len(4) data(len) sum(4) 315-5838 read-through record (SA7+), saved under <out>/chip/<id>.bin
   'STVE'                                      end of one full pass (BIOS repeats forever)
+315-5838 carts (Decathlete, Name Club, some Print Club): the chip hides the last 16 bytes of each 8MB bank
+behind its registers. SA7 reads the cart again through the chip; this script builds the word mapping
+ROM->chip from the rest of the bank, inverts the 16 hidden bytes and patches them into cs0.bin/cs1.bin
+(see chip_report.txt).
 Received image addresses: CS0 = 0x22000000-0x23FFFFFF (32MB) -> cs0.bin
                           CS1 = 0x24000000-0x24FFFFFF (16MB) -> cs1.bin
 Address = ST-V A-bus address | 0x20000000 (cache-through). cs0.bin offset 0 = A-bus 0x02000000.
@@ -75,6 +80,17 @@ class Image:
         self.have = set()
         self.total = (CS0_SIZE + CS1_SIZE) // BLOCK
         self.bad = 0
+        self.chip = {}          # 315-5838 records: id -> bytearray
+        self.chip_have = {}     # id -> set(addr)
+        self.pass_done = False  # an 'STVE' arrived while the image was complete
+    def put_chip(self, rid, addr, data):
+        size = CHIP_SIZES.get(rid[0], 0) if rid[1].isdigit() else 0
+        if rid not in self.chip:
+            self.chip[rid] = bytearray(b'\xff' * max(size, addr + len(data))); self.chip_have[rid] = set()
+        f = self.chip[rid]
+        if addr + len(data) > len(f): f += b'\xff' * (addr + len(data) - len(f))
+        f[addr:addr + len(data)] = data
+        self.chip_have[rid].add(addr)
     def put(self, addr, data):
         if CS0_BASE <= addr < CS0_BASE + CS0_SIZE:
             o = addr - CS0_BASE; self.cs0[o:o+len(data)] = data
@@ -86,9 +102,13 @@ class Image:
     def in_range(self, addr):
         return CS0_BASE <= addr < CS0_BASE + CS0_SIZE or CS1_BASE <= addr < CS1_BASE + CS1_SIZE
     def complete(self): return len(self.have) >= self.total
+    def finished(self): return self.complete() and self.pass_done
     def save(self):
         open(os.path.join(self.outdir, 'cs0.bin'), 'wb').write(self.cs0)
         open(os.path.join(self.outdir, 'cs1.bin'), 'wb').write(self.cs1)
+        if self.chip:
+            cd = os.path.join(self.outdir, 'chip'); os.makedirs(cd, exist_ok=True)
+            for k, v in self.chip.items(): open(os.path.join(cd, k + '.bin'), 'wb').write(v)
         missing = []
         for a in range(CS0_BASE, CS0_BASE + CS0_SIZE, BLOCK):
             if a not in self.have: missing.append(a)
@@ -97,6 +117,7 @@ class Image:
         with open(os.path.join(self.outdir, 'status.txt'), 'w') as f:
             f.write('blocks ok: %d / %d   bad blocks seen: %d\n' % (len(self.have), self.total, self.bad))
             f.write('cs0.bin crc32 %08x\ncs1.bin crc32 %08x\n' % (crc(self.cs0), crc(self.cs1)))
+            if self.chip: f.write('315-5838 records: ' + ' '.join(sorted(self.chip)) + '\n')
             if missing: f.write('missing: ' + ' '.join('%08X' % a for a in missing) + '\n')
         return missing
 
@@ -129,7 +150,7 @@ def receive(port, outdir, baud=115200):
     buf = bytearray(); t0 = time.time(); last = 0; lastsave = time.time(); passes = 0
     nbytes = 0; lastshow = 0; rawf = open(os.path.join(outdir, 'raw_head.bin'), 'wb'); rawleft = 1 << 20
     try:
-        while not img.complete():
+        while not img.finished():
             chunk = read_chunk()
             if chunk:
                 buf += chunk; nbytes += len(chunk)
@@ -149,7 +170,22 @@ def receive(port, outdir, baud=115200):
                 tag = buf[3:4]
                 if tag == b'E':
                     passes += 1; del buf[:4]
-                    print('\n-- end of pass %d: %d/%d blocks, %d bad' % (passes, len(img.have), img.total, img.bad))
+                    print('\n-- end of pass %d: %d/%d blocks, %d bad, %d chip records' % (passes, len(img.have), img.total, img.bad, len(img.chip)))
+                    if img.complete(): img.pass_done = True
+                    continue
+                if tag == b'T':
+                    if len(buf) < 16: break
+                    rid = bytes(buf[4:8]).decode('ascii', 'replace'); addr, ln = struct.unpack('>II', buf[8:16])
+                    if ln == 0 or ln > 0x100000 or (ln & 1) or not rid.replace('-', '').isalnum():
+                        del buf[:3]; continue
+                    if len(buf) < 16 + ln + 4: break
+                    data = bytes(buf[16:16+ln]); (sumrx,) = struct.unpack('>I', buf[16+ln:20+ln])
+                    if (sum(struct.unpack('>%dH' % (ln // 2), data)) & 0xffffffff) == sumrx:
+                        img.put_chip(rid, addr, data); del buf[:20+ln]
+                        if rid[0] != 'c' or addr == 0:
+                            sys.stdout.write('\n[315-5838 %s] %s\n' % (rid, data[:16].hex(' '))); sys.stdout.flush()
+                    else:
+                        img.bad += 1; del buf[:3]
                     continue
                 if tag != b'D':
                     del buf[:3]; continue
@@ -169,7 +205,8 @@ def receive(port, outdir, baud=115200):
             if n != last or time.time() - lastshow > 0.5:
                 el = time.time() - t0
                 rate = nbytes / el / 1024 if el > 0 else 0
-                sys.stdout.write('\r[%5d/%5d blocks] rx %8d bytes %6.1f KB/s  bad=%d  %4.0fs   ' % (n, img.total, nbytes, rate, img.bad, el)); sys.stdout.flush()
+                cn = sum(len(v) for k, v in img.chip_have.items() if k[0] == 'c')
+                sys.stdout.write('\r[%5d/%5d blocks] rx %8d bytes %6.1f KB/s  bad=%d  chip=%d  %4.0fs   ' % (n, img.total, nbytes, rate, img.bad, cn, el)); sys.stdout.flush()
                 last = n; lastshow = time.time()
                 if time.time() - lastsave > 30:
                     img.save(); lastsave = time.time()
@@ -178,10 +215,99 @@ def receive(port, outdir, baud=115200):
     stop.set(); rawf.close()
     head = open(os.path.join(outdir, 'raw_head.bin'), 'rb').read(64)
     print('\nfirst bytes: ' + head.hex(' ') + '\n  as text: ' + ''.join(chr(c) if 32 <= c < 127 else '.' for c in head))
+    if img.chip:
+        print('\n' + recover_5838(img))
     missing = img.save()
     print('\nsaved to %s/  (%d/%d blocks, %d bad)' % (outdir, len(img.have), img.total, img.bad))
     if missing: print('MISSING %d blocks (leave the board running and start again to fill them)' % len(missing))
     return img
+
+# ---------------- 315-5838 read-through recovery ----------------
+CHIP_SIZES = {'c': 0x800000, 'p': 64, 't': 256, 'u': 16, 'v': 32}
+BANK = 0x800000
+
+def recover_5838(img):
+    """Build ROM-word -> chip-word mapping per bank from chip/cN-1.bin vs the raw image, invert the 8 words
+    hidden under the register window (from uN/tN/vN/cN tail reads) and patch them into img.cs0/cs1.
+    Returns the report text (also written to <out>/chip_report.txt)."""
+    L = []
+    def P(t): L.append(t)
+    probes = sorted(k for k in img.chip if k[0] == 'p')
+    banks = sorted(int(k[1]) for k in img.chip if k[0] == 'c' and k[1].isdigit())
+    P('315-5838 read-through: probes %s, chip answered on bank(s) %s' % (
+        ' '.join('%s=%s' % (k[:2], 'yes' if k.replace('p', 'c') in img.chip else 'no') for k in probes), banks or 'none'))
+    if not banks:
+        P('no 315-5838 found (or no answer): image left as received'); txt = '\n'.join(L)
+        open(os.path.join(img.outdir, 'chip_report.txt'), 'w').write(txt + '\n'); return txt
+    allmap = {}
+    tails = {}
+    for n in banks:
+        chip = img.chip['c%d-1' % n]
+        if len(img.chip_have['c%d-1' % n]) < BANK // BLOCK:
+            P('bank %d: chip dump incomplete (%d/%d records), skipped' % (n, len(img.chip_have['c%d-1' % n]), BANK // BLOCK)); continue
+        off = n * BANK
+        raw = bytes(img.cs0[off:off + BANK]) if n < 4 else bytes(img.cs1[off - 4 * BANK:off - 4 * BANK + BANK])
+        rw = struct.unpack('>%dH' % (BANK // 2), raw); cw = struct.unpack('>%dH' % (BANK // 2), bytes(chip))
+        m = {}
+        for i in range(len(rw) - 8):
+            d = m.setdefault(rw[i], {}); d[cw[i]] = d.get(cw[i], 0) + 1
+        conflicts = 0
+        for c, d in m.items():
+            best = max(d, key=d.get); conflicts += sum(v for k, v in d.items() if k != best)
+        if conflicts > len(rw) // 100 or len(set(cw[:4096])) <= 2:
+            P('bank %d: chip output is not a decoded ROM stream (%d distinct ROM words, %d conflicting words) -> treated as no chip' % (n, len(m), conflicts)); continue
+        for c, d in m.items():
+            ad = allmap.setdefault(c, {})
+            for k, v in d.items(): ad[k] = ad.get(k, 0) + v
+        P('bank %d: %d distinct ROM words seen, %d conflicting words' % (n, len(m), conflicts))
+        reads = {}
+        for k in ('u', 't', 'v'):
+            b = img.chip.get('%s%d-1' % (k, n))
+            if b: reads[k] = struct.unpack('>8H', bytes(b[-16:]))
+        reads['c'] = cw[-8:]
+        tails[n] = reads
+    if not tails:
+        P('no bank produced a usable chip stream: image left as received'); txt = '\n'.join(L)
+        open(os.path.join(img.outdir, 'chip_report.txt'), 'w').write(txt + '\n'); return txt
+    table = {c: max(d, key=d.get) for c, d in allmap.items()}
+    inv = {}
+    for c, p in table.items(): inv.setdefault(p, []).append(c)
+    P('mapping table: %d / 65536 values, %d chip outputs with a unique ROM word' % (len(table), sum(1 for v in inv.values() if len(v) == 1)))
+    os.makedirs(os.path.join(img.outdir, 'chip'), exist_ok=True)
+    tb = open(os.path.join(img.outdir, 'chip', 'table_rom_to_chip.bin'), 'wb')
+    tb.write(b''.join(struct.pack('>H', table.get(c, 0xFFFF)) for c in range(65536))); tb.close()
+    for n, reads in tails.items():
+        vals = set(reads.values())
+        P('bank %d tail reads: ' % n + '; '.join('%s=%s' % (k, ' '.join('%04x' % w for w in v)) for k, v in reads.items()))
+        if len(vals) > 1: P('   WARNING: tail reads disagree, using the direct 16-byte seek')
+        tail = reads.get('u') or reads.get('t') or reads.get('v') or reads['c']
+        rec = []; ok = True
+        for p in tail:
+            c = inv.get(p, [])
+            if len(c) == 1: rec.append(c[0])
+            else: rec.append(None); ok = False; P('   chip word %04x: %s' % (p, 'never seen elsewhere, cannot invert' if not c else 'ambiguous'))
+        off = n * BANK if n < 4 else (n - 4) * BANK
+        img_ = img.cs0 if n < 4 else img.cs1
+        old = struct.unpack('>8H', bytes(img_[off + BANK - 16:off + BANK]))
+        P('   register window as read by the CPU: ' + ' '.join('%04x' % w for w in old))
+        P('   recovered ROM words              : ' + ' '.join('----' if c is None else '%04x' % c for c in rec))
+        if ok:
+            img_[off + BANK - 16:off + BANK] = struct.pack('>8H', *rec); P('   -> patched into cs%d.bin' % (0 if n < 4 else 1))
+    txt = '\n'.join(L)
+    open(os.path.join(img.outdir, 'chip_report.txt'), 'w').write(txt + '\n')
+    return txt
+
+def recover_from_files(outdir):
+    """--recover: redo the 315-5838 recovery from <out>/chip/*.bin and <out>/cs0.bin, cs1.bin"""
+    img = Image(outdir)
+    img.cs0[:] = (open(os.path.join(outdir, 'cs0.bin'), 'rb').read() + b'\xff' * CS0_SIZE)[:CS0_SIZE]
+    img.cs1[:] = (open(os.path.join(outdir, 'cs1.bin'), 'rb').read() + b'\xff' * CS1_SIZE)[:CS1_SIZE]
+    cd = os.path.join(outdir, 'chip')
+    for fn in sorted(os.listdir(cd)) if os.path.isdir(cd) else []:
+        if fn.endswith('.bin') and len(fn) == 8:
+            b = open(os.path.join(cd, fn), 'rb').read()
+            for a in range(0, len(b), BLOCK): img.put_chip(fn[:4], a, b[a:a + BLOCK])
+    print(recover_5838(img)); img.save()
 
 def fix_5838_tail(data):
     """Carts with the 315-5838 chip return the chip's registers instead of ROM for the last 16 bytes
@@ -243,8 +369,10 @@ if __name__ == '__main__':
     ap.add_argument('--split', metavar='SET', help='split into MAME files and verify (built-in: %s)' % ', '.join(LAYOUTS))
     ap.add_argument('--mame', metavar='STV_CPP', help='take ROM names/CRCs for SET from this MAME stv.cpp (any set, e.g. pclub2)')
     ap.add_argument('--report', action='store_true', help='print 4MB-chunk report')
-    ap.add_argument('--fix-5838', action='store_true', help='315-5838 carts: extend a filler pattern over the 16-byte register window at the end of a ROM')
+    ap.add_argument('--fix-5838', action='store_true', help='315-5838 carts without a chip dump: extend a filler pattern over the 16-byte register window at the end of a ROM')
+    ap.add_argument('--recover', action='store_true', help='redo the 315-5838 recovery from <out>/chip/ (SA7 dumps)')
     a = ap.parse_args()
     if a.port: receive(a.port, a.out)
+    if a.recover: recover_from_files(a.out)
     if a.split: split(a.out, a.split, a.mame, a.fix_5838)
-    if a.report or (not a.port and not a.split): report(a.out)
+    if a.report or (not a.port and not a.split and not a.recover): report(a.out)
