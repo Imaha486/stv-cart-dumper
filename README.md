@@ -25,7 +25,8 @@ MAME ROM files. Contains no Sega code. English summary at the bottom.*
 - ST-V マザーボード（BIOS IC8 がソケット実装のもの。大半はソケットです）
 - ROM ライタ（XGecu T48 で確認。27C4002 を扱えるものなら可）と **27C4002 / 27C240 互換 4Mbit (256K×16) EPROM** 1 個（ST M27C4002 で動作確認）
 - **RP2040-Zero**（Waveshare 互換品、数百円）と抵抗 **1kΩ・2kΩ** 各 1 本（5V → 3.3V 分圧用）
-  — または **RP2350-Zero**（GPIO が 5V トレラントなので抵抗不要、CN18 に直結可）
+  — または **RP2350-Zero**（GPIO が 5V トレラントなので抵抗不要、CN18 に直結可）。どちらも実機確認済み。
+  配線の詳細はボード別のページ：[RP2040-Zero 版](https://imaha486.github.io/stv-cart-dumper/wiring_rp2040.html) ／ [RP2350-Zero 版](https://imaha486.github.io/stv-cart-dumper/wiring_rp2350.html)
 - ジャンパ線 2 本（CN18 用。JST NH 6P のハウジングがあればなお良い）、ブレッドボード（あると楽）
 - Windows PC（GUI 版は **.NET 10 Desktop Runtime** が必要。無ければ起動時に案内が出るのでインストール）
 
@@ -142,7 +143,7 @@ MAME プロジェクト（stv.cpp / 315_5649.cpp の資料）。
 
 Burn `firmware/prebuilt/stv_dumper_sa7_fast_27c4002.bin` to a 27C4002-class EPROM and put it in the ST-V BIOS socket
 (IC8, keep your original!). Flash `rp2040/stv_uart_bridge.uf2` to an RP2040-Zero (hold BOOT, plug USB, drop the file on
-`RPI-RP2`) and wire CN18 pin1 → 1kΩ → GP1, GP1 → 2kΩ → GND, CN18 pin3 → GND (an RP2350-Zero needs no resistors; use
+`RPI-RP2`) and wire CN18 pin1 → 1kΩ → GP1, GP1 → 2kΩ → GND, CN18 pin3 → GND (an RP2350-Zero needs no resistors, verified; use
 `stv_uart_bridge_rp2350.uf2`). Put MAME's `stv.cpp` next to `gui/StvDumperGUI.exe`, pick the COM port, press Dump and power
 on the ST-V: ~5 minutes later the 48 MB image is identified against every set in stv.cpp and written out as MAME ROM files
 plus a zip. `receiver/stv_receive.py` does the same from the command line. The firmware contains no Sega code: it does its

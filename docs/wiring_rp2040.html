@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配線：RP2040-Zero — ST-V Cart Dumper</title>
+<meta name="description" content="RP2040-Zero と抵抗 2 本で ST-V の CN18 を受ける配線">
+<style>
+:root{--bg:#f6f4ee;--fg:#1d1d1b;--mute:#6b675e;--acc:#b5361b;--acc2:#1f6f8b;--card:#fffdf8;--line:#ddd7c8;--code:#eeeae0;--ok:#2d7a3a;--ng:#b5361b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8e6df;--mute:#9b978c;--acc:#ff8a65;--acc2:#6cc3dd;--card:#1e2126;--line:#33373d;--code:#262a30;--ok:#6fcf7f;--ng:#ff8a65}}
+:root[data-theme="dark"]{--bg:#15171a;--fg:#e8e6df;--mute:#9b978c;--acc:#ff8a65;--acc2:#6cc3dd;--card:#1e2126;--line:#33373d;--code:#262a30;--ok:#6fcf7f;--ng:#ff8a65}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 -apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:880px;margin:0 auto;padding:32px 16px 80px}
+h1{font-size:2rem;line-height:1.25;margin:0 0 8px;letter-spacing:-.01em}
+h1 small{display:block;font-size:1rem;color:var(--mute);font-weight:400;margin-top:6px}
+h2{font-size:1.35rem;margin:56px 0 12px;padding-top:16px;border-top:2px solid var(--acc);color:var(--acc)}
+h3{font-size:1.05rem;margin:28px 0 8px}
+p{margin:0 0 14px}
+.lead{font-size:1.1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:16px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.93rem}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+code,pre{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:.9em}
+code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0}
+ol li,ul li{margin:4px 0}
+.ok{color:var(--ok);font-weight:600}.ng{color:var(--ng);font-weight:600}
+.warn{border-left:4px solid var(--acc);padding-left:12px;color:var(--fg)}
+figure{margin:20px 0}figcaption{font-size:.88rem;color:var(--mute);margin-top:6px}
+svg text{font-family:ui-monospace,Consolas,monospace;font-size:12px;fill:var(--fg)}
+svg .lbl{font-size:11px;fill:var(--mute)}
+svg .wire{stroke:var(--fg);stroke-width:2;fill:none}
+svg .box{fill:var(--card);stroke:var(--fg);stroke-width:1.5}
+svg .res{fill:var(--card);stroke:var(--acc);stroke-width:2}
+svg .gnd{stroke:var(--fg);stroke-width:2}
+.toc{columns:2;font-size:.95rem}@media(max-width:600px){.toc{columns:1}}
+a{color:var(--acc2)}
+footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+<main>
+<p><a href="index.html">← ST-V Cart Dumper トップ</a> ／ <a href="wiring_rp2350.html">RP2350-Zero 版の配線はこちら</a></p>
+<h1>配線：RP2040-Zero 版<small>抵抗 2 本で RS-422 の 5V を 3.3V に落として受ける</small></h1>
+<p class="lead">RP2040 の GPIO は 3.3V までなので、CN18 の TX+（0〜5V）を <strong>1kΩ と 2kΩ で分圧</strong>してから GP1 に入れます。必要なのはこの 2 本の抵抗だけです。</p>
+<div class="card">
+<strong>用意するもの</strong>
+<ul>
+<li>RP2040-Zero（Waveshare または互換品）</li>
+<li>抵抗 1kΩ × 1、2kΩ × 1（1/4W、精度は問いません。2kΩ が無ければ 2.2kΩ でも可）</li>
+<li>ブレッドボードとジャンパ線（または直接はんだ付け）</li>
+<li>USB-C ケーブル（データ通信対応のもの）</li>
+</ul>
+</div>
+<h2>結線</h2>
+<table>
+<tr><th>ST-V CN18</th><th></th><th>RP2040-Zero</th></tr>
+<tr><td>pin1 TX+</td><td>→ 1kΩ →</td><td>GP1（さらに GP1 → 2kΩ → GND）</td></tr>
+<tr><td>pin3 GND</td><td>→</td><td>GND</td></tr>
+</table>
+<figure>
+<svg viewBox="0 0 820 300" width="100%" role="img" aria-label="CN18 から分圧抵抗を経て RP2040-Zero GP1 へ接続する配線図">
+  <!-- ST-V CN18 -->
+  <rect class="box" x="20" y="40" width="180" height="200" rx="8"/>
+  <text x="110" y="64" text-anchor="middle" font-weight="bold">ST-V  CN18 (JST NH 6P)</text>
+  <g>
+    <text x="40" y="96">1  TX+ (SN75179 Y)</text>
+    <text x="40" y="120">2  TX−</text>
+    <text x="40" y="144">3  GND</text>
+    <text x="40" y="168">4  GND</text>
+    <text x="40" y="192">5  RX−</text>
+    <text x="40" y="216">6  RX+</text>
+  </g>
+  <circle cx="200" cy="92" r="4" fill="var(--acc)"/>
+  <circle cx="200" cy="140" r="4" fill="var(--fg)"/>
+  <!-- TX+ wire to R1 -->
+  <path class="wire" d="M204 92 H300"/>
+  <rect class="res" x="300" y="80" width="80" height="24" rx="4"/>
+  <text x="340" y="97" text-anchor="middle">1 kΩ</text>
+  <path class="wire" d="M380 92 H560"/>
+  <circle cx="460" cy="92" r="4" fill="var(--fg)"/>
+  <!-- R2 to GND -->
+  <path class="wire" d="M460 92 V150"/>
+  <rect class="res" x="448" y="150" width="24" height="70" rx="4"/>
+  <text x="490" y="190">2 kΩ</text>
+  <path class="wire" d="M460 220 V250"/>
+  <path class="gnd" d="M440 250 H480 M447 258 H473 M454 266 H466"/>
+  <!-- GND wire -->
+  <path class="wire" d="M204 140 H260 V250 H440"/>
+  <path class="wire" d="M480 250 H600 V190 H560"/>
+  <!-- RP2040-Zero -->
+  <rect class="box" x="560" y="40" width="230" height="200" rx="8"/>
+  <text x="675" y="64" text-anchor="middle" font-weight="bold">RP2040-Zero</text>
+  <circle cx="560" cy="92" r="4" fill="var(--acc)"/>
+  <text x="575" y="96">GP1  (UART0 RX)</text>
+  <circle cx="560" cy="190" r="4" fill="var(--fg)"/>
+  <text x="575" y="194">GND</text>
+  <text x="575" y="140" class="lbl">USB-C → PC（電源もここから）</text>
+  <text x="575" y="226" class="lbl">GP0 / 3V3 / 5V は未使用</text>
+  <!-- node voltage label -->
+  <text x="420" y="80" class="lbl" text-anchor="middle">≈3.3 V</text>
+  <text x="250" y="80" class="lbl" text-anchor="middle">≈5 V</text>
+</svg>
+<figcaption>CN18 pin1 (TX+) → 1kΩ → GP1、GP1 → 2kΩ → GND、CN18 pin3 → GND。ST-V 側の TX は SN75179BP の RS-422 出力なので、+ 側だけを分圧して TTL として受けます。GP1 に来る電圧は約 3.3V です。</figcaption>
+</figure>
+<h2>ブレッドボードでの組み方</h2>
+<figure>
+<img src="wiring_breadboard.png" alt="ブレッドボード配線図" style="width:100%;height:auto;border:1px solid var(--line);border-radius:8px">
+<figcaption>縦置き、USB-C を上に。RP2040-Zero を b5〜b13 / f5〜f13 に差し、1kΩ を h6–h18、2kΩ を i6–i2、黒ジャンパを a6–f2、黄ジャンパを j18→CN18 pin1、黒ジャンパを j2→CN18 pin3。電源レールは使いません（<a href="wiring_breadboard.svg">SVG 版</a>）。</figcaption>
+</figure>
+<figure>
+<img src="photo_setup.jpg" alt="実際の接続例" style="width:100%;height:auto;border:1px solid var(--line);border-radius:8px" loading="lazy">
+<figcaption>実際の接続例。IC8 にダンプ用 EPROM、CN18 から黄（TX+）と黒（GND）の 2 本をブレッドボード上の RP2040-Zero へ。</figcaption>
+</figure>
+<p>CN18 のピン番号は基板シルクの「1」側から数えます。IC18 (SN75179BP) の pin5 (Y) が CN18 pin1、pin6 (Z) が pin2 です。テスターで IC18 pin5 ↔ CN18 pin1 の導通を確認しておくと確実です。CN18 は JST NH 6P なので、ハウジング＋コンタクトで作るか、ジャンパ線のピンを直接差します。</p>
+<h2>UF2 の書き込み</h2>
+<ol>
+<li>RP2040-Zero の <strong>BOOT</strong> ボタンを押したまま USB を PC につなぐと、<code>RPI-RP2</code> という USB ドライブが現れます</li>
+<li><code>rp2040/stv_uart_bridge.uf2</code> をそのドライブにコピーします（RP2350 用の <code>stv_uart_bridge_rp2350.uf2</code> は RP2040 では動きません）</li>
+<li>自動で再起動して COM ポートとして見えます。LED 青＝待機、緑＝受信中</li>
+</ol>
+<p>あとは<a href="index.html#steps">トップページの手順 3</a>に戻ってください。</p>
+<h2>この構成で困ったとき</h2>
+<table>
+<tr><th>症状</th><th>見るところ</th></tr>
+<tr><td>文字も出ず受信バイトが増えない</td><td>GP1 への配線（1kΩ の先が GP1 か）、GND 共通化、COM 番号</td></tr>
+<tr><td><code>bad=</code> が増え続ける</td><td>分圧抵抗の接触（ブレッドボードの差し込み）。2kΩ を外すと 5V が直接かかるので不可</td></tr>
+<tr><td>LED が点かない</td><td>USB ケーブルが充電専用でないか。BOOT を押しながら差し直して UF2 を入れ直す</td></tr>
+</table>
+<footer>
+ST-V Cart Dumper — Imaha486 / MIT License。セガ、ST-V、タイトル名は各社の商標です。本ツールにセガのコードは含まれません。
+純正 BIOS を他者に配布しないでください。
+</footer>
+</main>
+</body>
+</html>

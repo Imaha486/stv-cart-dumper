@@ -171,7 +171,7 @@ ROM /CE (pin12): 3グループ net として生存（当初「NC」と誤判定�
 - PC2 Vol.7 Spring のフラッシュは初回アクセスで下位バイト bit3/2/0 が 1 に読める（遅い）。同一アドレス 2 回読みで解決（SA3〜）。
 - CN18 (JST NH 6P): 1=TX+ (IC18 Y) 2=TX− (Z) 3=GND 4=GND 5=RX− (B) 6=RX+ (A)
   SN75179BP: 1 VCC 2 R 3 D 4 GND 5 Y 6 Z 7 B 8 A
-- 受信配線: CN18 pin1 →1kΩ→ RP2040-Zero GP1、GP1 →2kΩ→ GND、CN18 pin3 → Zero GND。
+- 受信配線: CN18 pin1 →1kΩ→ RP2040-Zero GP1、GP1 →2kΩ→ GND、CN18 pin3 → Zero GND。RP2350-Zero は抵抗なし直結で動作確認済み (2026-12-10)。
   Zero 側は Serial1(RX=GP1) 2,000,000bps → USB CDC 素通し。
 - BIOS ソケット IC8: M27C4002-10F1 で動作確認済（ファイル = ROM ライタ (XGecu T48) の読み出し順 = MAME の byte-swap 順、変換不要）。
 - 純正 BIOS を使わずに I/O チップへ触るとバスが止まる（BSC/SCU 初期化が必須）。
