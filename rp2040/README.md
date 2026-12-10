@@ -10,17 +10,12 @@ CN18 からの 2,000,000bps UART を USB CDC（仮想 COM ポート）へ素通�
 
 LED（基板上の RGB LED）: 青 = 待機、緑 = データ受信中。
 
-## RP2350-Zero 版（抵抗なしで直結できる）
-
-RP2350 の GPIO は電源が入っていれば 5V トレラントなので、分圧抵抗を省いて CN18 pin1 → GP1 を直結できます。
-`stv_uart_bridge_rp2350.uf2` を同じ手順（BOOT を押しながら USB 接続 → `RP2350` ドライブにコピー）で書き込みます。
-配線は CN18 pin1 → GP1、CN18 pin3 → GND の 2 本だけ。**必ず RP2350-Zero の USB を先につないでから ST-V の電源を入れてください**
-（5V 許容は RP2350 に電源が入っている間の保証です）。ピン配置・LED・COM ポートの見え方は RP2040-Zero 版と同じです。実機で動作確認済み（2026-12-10）。
+RP2350-Zero を使う場合（抵抗なしで直結できる）は `../rp2350/` を見てください。
 
 ## 中身
 
 - `stv_uart_bridge.uf2` … RP2040-Zero 用（pico-sdk 2.1.1 でビルド）
-- `stv_uart_bridge_rp2350.uf2` … RP2350-Zero 用（同ソース、`-DPICO_BOARD=waveshare_rp2350_zero -DPICO_PLATFORM=rp2350-arm-s`）
+- （RP2350-Zero 用の UF2 は `../rp2350/` にあります。ソースはこの `pico-sdk-src/` と共通）
 - `pico-sdk-src/` … UF2 のソース（bridge.c, CMakeLists.txt, ws2812.pio）。`PICO_SDK_PATH` を設定して `cmake` + `make`
 - `rp2040_zero_bridge.ino` … Arduino 版（参考）。USB 側の排出が遅く 170KB/s の転送では取りこぼすため、実運用は UF2 版を使うこと
 

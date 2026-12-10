@@ -36,7 +36,7 @@ MAME ROM files. Contains no Sega code. English summary at the bottom.*
 1. **自分の BIOS を保管する**：IC8 を抜き、ROM ライタで読んで保存（元に戻すときに使う）
 2. **ファームを焼く**：`firmware/prebuilt/stv_dumper_sa7_fast_27c4002.bin` をそのまま EPROM に焼く（バイトスワップ不要）。IC8 に差す
 3. **RP2040-Zero を用意**：BOOT ボタンを押しながら USB 接続 → 現れる `RPI-RP2` ドライブに `rp2040/stv_uart_bridge.uf2` をコピー
-   （RP2350-Zero なら `stv_uart_bridge_rp2350.uf2`）
+   （RP2350-Zero なら `rp2350/stv_uart_bridge_rp2350.uf2`、ドライブ名は `RP2350`）
 4. **配線**：
    ```
    RP2040-Zero:  CN18 pin1 (TX+) ──[1kΩ]──┬── GP1      CN18 pin3 (GND) ── GND
@@ -81,15 +81,17 @@ firmware/          スタンドアロン・ファームウェア SA7（セガの
   prebuilt/        焼くだけの .bin（fast = 10.6µs/2byte、safe = 13.4µs/2byte）
 rp2040/
   stv_uart_bridge.uf2         RP2040-Zero 用ブリッジ（LED 青=待機/緑=受信中）
-  stv_uart_bridge_rp2350.uf2  RP2350-Zero 用（抵抗なしで CN18 直結可）
   pico-sdk-src/               UF2 のソース（pico-sdk）
   rp2040_zero_bridge.ino      Arduino 版（低速。参考用）
+rp2350/
+  stv_uart_bridge_rp2350.uf2  RP2350-Zero 用ブリッジ（抵抗なしで CN18 直結可。ソースは rp2040/pico-sdk-src と共通）
 receiver/
   stv_receive.py   コマンドライン版 受信・検証・MAME 形式分割・CRC 照合
   romdiff.py       2 ファイルの差分範囲表示
 legacy/epr17740-hook/      純正 EPR-17740 にフックする旧方式（自分の BIOS から生成。通常は不要）
 docs/
-  index.html       解説ページ（ハード準備・配線図・トラブルシュート・技術メモ）
+  index.html       解説ページ（ハード準備・トラブルシュート・技術メモ）
+  wiring_rp2040.html / wiring_rp2350.html   ボード別の配線ページ
   gui.html         GUI 版の使い方
   hardware_notes_ja.md   カートエッジ信号表、カート内部回路、CN18、シリアル仕様などの実測記録
 ```
@@ -145,7 +147,7 @@ MAME プロジェクト（stv.cpp / 315_5649.cpp の資料）。
 Burn `firmware/prebuilt/stv_dumper_sa7_fast_27c4002.bin` to a 27C4002-class EPROM and put it in the ST-V BIOS socket
 (IC8, keep your original!). Flash `rp2040/stv_uart_bridge.uf2` to an RP2040-Zero (hold BOOT, plug USB, drop the file on
 `RPI-RP2`) and wire CN18 pin1 → 1kΩ → GP1, GP1 → 2kΩ → GND, CN18 pin3 → GND (an RP2350-Zero needs no resistors, verified; use
-`stv_uart_bridge_rp2350.uf2`). Put MAME's `stv.cpp` next to `gui/StvDumperGUI.exe`, pick the COM port, press Dump and power
+`rp2350/stv_uart_bridge_rp2350.uf2`). Put MAME's `stv.cpp` next to `gui/StvDumperGUI.exe`, pick the COM port, press Dump and power
 on the ST-V: ~5 minutes later the 48 MB image is identified against every set in stv.cpp and written out as MAME ROM files
 plus a zip. `receiver/stv_receive.py` does the same from the command line. The firmware contains no Sega code: it does its
 own cache/BSC/SCU/SMPC init, parks the slave SH-2, copies itself to work RAM and streams the cartridge through the
