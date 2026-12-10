@@ -59,6 +59,7 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <tr><td>プリント倶楽部2 Vol.7 Spring</td><td>LH28F016 フラッシュ×5</td><td><span class="ok">MAME pclub27s 5/5 一致</span>（応答の遅いチップ。2 回読みで解決）</td></tr>
 <tr><td>デカスリート</td><td>315-5838 圧縮チップ搭載</td><td><span class="ok">MAME 6/6 ファイル CRC 一致</span>（v1.3：チップに隠された末尾 16 バイトをチップ経由で復元）</td></tr>
 <tr><td>バーチャファイターキッズ</td><td>マスクROM×9 + EPROM（CS0/CS1 両方使用）</td><td><span class="ok">MAME 10/10 ファイル CRC 一致</span></td></tr>
+<tr><td>上海 万里の長城</td><td>マスクROM×2（4MB）</td><td><span class="ok">MAME shanhigw 2/2 一致</span>（端子の汚れで最初は 6 本の信号線が欠けていた。清掃で解決）</td></tr>
 </table>
 </div>
 
@@ -146,7 +147,8 @@ python receiver/stv_receive.py --split prc297wi -o mygame --mame stv.cpp</code><
 <tr><td><code>bad=</code> が増え続ける</td><td>UF2 版のブリッジか確認（Arduino 版は追いつかない）。それでも出るなら <code>stv_dumper_sa7_safe_27c4002.bin</code> に焼き替え。RP2040-Zero 版は分圧抵抗の接触</td></tr>
 <tr><td>GUI が「stv.cpp が見つかりません」で終了する</td><td>exe と同じフォルダに <code>stv.cpp</code> を置く（拡張子が <code>.cpp.txt</code> になっていないか確認）</td></tr>
 <tr><td>GUI が起動しない／.NET の案内が出る</td><td>.NET 10 Desktop Runtime (x64) をインストール</td></tr>
-<tr><td>特定の IC だけ CRC 不一致</td><td>NG の IC のアドレス範囲からカートエッジのどのピンかを推定して清掃。315-5838 搭載カートは <a href="#chip">7.5</a> 参照</td></tr>
+<tr><td>特定の IC だけ CRC 不一致／ヘッダが化ける</td><td>ほぼ<strong>カートエッジの端子の汚れ</strong>です。無水エタノールや消しゴムで<strong>しつこく</strong>磨いて差し直し、もう一度吸い出す。1 回で直らないことも多い（上海は 3 回目で一致）。2 回の <code>cs0.bin</code> の差分が特定のビットに集中していれば接触不良、全く同じなら ROM のリビジョン違いか断線。315-5838 搭載カートは <a href="#chip">7.5</a> 参照</td></tr>
+<tr><td>判別の一致数が少ないのに ◎ が付かない／別のタイトルが上に来る</td><td>ROM の無い領域（全部 0xFF）は、どのセットの「空の ROM」とも一致してしまうため判別には数えません。◎ は実データのある ROM が全部一致したセットだけに付きます</td></tr>
 <tr><td>途中で止めた／ブロック不足</td><td>もう一度「吸い出し開始」（CLI なら同じコマンド）。不足分だけ埋まります（<code>status.txt</code> に不足一覧）</td></tr>
 </table>
 

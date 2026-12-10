@@ -65,13 +65,13 @@ footer{margin-top:64px;color:var(--mute);font-size:.88rem;border-top:1px solid v
 <h2 id="identify">2. ゲームの判別と書き出し</h2>
 <figure>
 <img src="gui_identify.png" alt="判別結果の画面">
-<figcaption>stv.cpp の全セットと照合し、一致数の多い順に表示。◎ が全ファイル一致。選ぶと ROM ごとの CRC と OK/NG、カートのヘッダ文字列が出る。</figcaption>
+<figcaption>stv.cpp の全セットと照合し、全ファイル一致（◎）を先頭に、実データのある ROM の一致数の多い順に表示（ROM の無い 0xFF 領域の一致は数えない）。選ぶと ROM ごとの CRC と OK/NG、カートのヘッダ文字列が出る。</figcaption>
 </figure>
 <p>吸い出しが終わると自動で判別します。上の例では <code>pclub27s</code>（Print Club 2 Vol. 7 Spring）が <span class="ok">5/5 ◎</span>。
 その下に並ぶ Name Club 系は、素材 ROM を共有しているため一部が一致して見えているだけです。</p>
 <table>
 <tr><th>表示</th><th>意味</th></tr>
-<tr><td>◎ N/N</td><td>全ファイルが MAME の CRC32 と一致。このセット名で書き出せば MAME / SSF でそのまま動きます</td></tr>
+<tr><td>◎ N/N</td><td>全ファイルが MAME の CRC32 と一致。このセット名で書き出せば MAME / SSF でそのまま動きます。「OK（空領域、判別には使わない）」の行は ROM の無い領域が MAME 側の空ファイルと一致しただけで、判別の根拠にはなりません</td></tr>
 <tr><td>○ k/N</td><td>一部だけ一致。下のヘッダ表示を見てください：<br>
 <span class="ok">"SEGA ST-V …" と読める</span> → データは正常で、MAME 未収録のリビジョンの可能性<br>
 <span class="ng">文字が化けている</span> → 読み取り不良（カート端子の清掃、再試行、safe 版ファーム）</td></tr>

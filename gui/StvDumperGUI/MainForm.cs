@@ -213,8 +213,8 @@ public sealed class MainForm : Form
         int shown = 0;
         foreach (var r in _results)
         {
-            if (r.Matches == 0 && shown >= 5) break;
-            string mark = r.Matches == r.Total ? "◎" : r.Matches > 0 ? "○" : "　";
+            if (r.RealMatches == 0 && shown >= 5) break;
+            string mark = r.AllMatch ? "◎" : r.RealMatches > 0 ? "○" : "　";
             lbSets.Items.Add($"{mark} {r.Matches,2}/{r.Total,-2}  {r.Set.Name,-12} {r.Set.Title}");
             shown++;
         }
@@ -222,8 +222,8 @@ public sealed class MainForm : Form
         {
             var best = _results[0];
             lbSets.SelectedIndex = 0;
-            if (best.Matches == best.Total) Log($"判別結果: {best.Set.Name} 「{best.Set.Title}」 — 全 {best.Total} ファイル一致（ALL MATCH）");
-            else if (best.Matches > 0) Log($"判別結果: {best.Set.Name} 「{best.Set.Title}」に最も近い（{best.Matches}/{best.Total} 一致）。不一致 ROM のヘッダ表示を確認してください。");
+            if (best.AllMatch) Log($"判別結果: {best.Set.Name} 「{best.Set.Title}」 — 全 {best.Total} ファイル一致（ALL MATCH）");
+            else if (best.RealMatches > 0) Log($"判別結果: {best.Set.Name} 「{best.Set.Title}」に最も近い（{best.Matches}/{best.Total} 一致）。不一致 ROM のヘッダ表示を確認してください。");
             else Log("一致する ROM がありません。カートの接触、配線、または MAME 未収録のタイトルの可能性があります。");
         }
         btnIdentify.Enabled = true;
@@ -241,7 +241,7 @@ public sealed class MainForm : Form
             it.SubItems.Add((x.Entry.Size / 1024) + " KB");
             it.SubItems.Add(x.Crc.ToString("x8"));
             it.SubItems.Add(x.Entry.Crc.ToString("x8"));
-            it.SubItems.Add(x.Match ? (x.Fixed5838 ? "OK（末尾 16B 補完）" : "OK") : "NG");
+            it.SubItems.Add(x.Match ? (x.Fixed5838 ? "OK（末尾 16B 補完）" : x.Blank ? "OK（空領域、判別には使わない）" : "OK") : "NG");
             it.ForeColor = x.Match ? Color.DarkGreen : Color.Firebrick;
             lvRoms.Items.Add(it);
         }

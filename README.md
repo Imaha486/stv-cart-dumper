@@ -19,6 +19,7 @@ MAME ROM files. Contains no Sega code. English summary at the bottom.*
 | プリント倶楽部2 Vol.7 Spring (pclub27s) | LH28F016 フラッシュ×5 | MAME 5/5 ファイル CRC 一致 |
 | デカスリート (decathlto) | 315-5838 圧縮チップ搭載 | MAME 6/6 ファイル CRC 一致（v1.3：チップに隠された末尾 16 バイトをチップ経由で復元） |
 | バーチャファイターキッズ (vfkids) | マスクROM×9 + EPROM（CS0/CS1 両方使用） | MAME 10/10 ファイル CRC 一致 |
+| 上海 万里の長城 (shanhigw) | マスクROM×2（4MB） | MAME 2/2 一致（端子清掃後） |
 
 ## 必要なもの
 
@@ -149,7 +150,7 @@ on the ST-V: ~5 minutes later the 48 MB image is identified against every set in
 plus a zip. `receiver/stv_receive.py` does the same from the command line. The firmware contains no Sega code: it does its
 own cache/BSC/SCU/SMPC init, parks the slave SH-2, copies itself to work RAM and streams the cartridge through the
 315-5649's RS-422 channel (2,000,000 baud, 8N1) at close to the line's 200 KB/s ceiling by writing TXD2 then TXD1 so each
-trigger sends two bytes. Verified: Puyo Puyo Sun (9/9), Print Club 2 '97 Winter (11/11), '98 Spring (8/8), Vol.7 Spring (5/5), DecAthlete (6/6), Virtua Fighter Kids (10/10).
+trigger sends two bytes. Verified: Puyo Puyo Sun (9/9), Print Club 2 '97 Winter (11/11), '98 Spring (8/8), Vol.7 Spring (5/5), DecAthlete (6/6), Virtua Fighter Kids (10/10), Shanghai: The Great Wall (2/2).
 Carts with the 315-5838 compression chip return the chip's registers instead of ROM for the last 16 bytes of each 8MB bank.
 Since v1.3 the firmware reads such carts a second time *through* the chip (enable with a 16-bit write of 2 to 0x04200000,
 registers at bank+0x7FFFF0: +0/+2 position, +4/+6 code tables, +8 32-bit output; a pass-through table makes the chip emit the

@@ -93,6 +93,7 @@ public sealed class RomResult
     public uint Crc;
     public bool Match;
     public bool Fixed5838;
+    public bool Blank;      // the dumped data is all 0xFF / all 0x00 (no ROM there) - a match of such a file proves nothing
 }
 
 public sealed class SetResult
@@ -102,6 +103,8 @@ public sealed class SetResult
     public int Matches => Roms.Count(r => r.Match);
     public int Total => Roms.Count;
     public double Ratio => Total == 0 ? 0 : (double)Matches / Total;
+    public int RealMatches => Roms.Count(r => r.Match && !r.Blank);   // matches of non-blank files only
+    public bool AllMatch => Total > 0 && Matches == Total && RealMatches > 0;
 }
 
 public static class Identifier
@@ -109,7 +112,7 @@ public static class Identifier
     /// <summary>Score every set in the database against the image; cached per (offset,size,mode,fix).</summary>
     public static List<SetResult> Identify(CartImage img, MameDb db, bool fix5838, IProgress<int>? progress = null, CancellationToken ct = default)
     {
-        var cache = new Dictionary<(long, long, RomMode, bool), (uint crc, bool fixedTail)>();
+        var cache = new Dictionary<(long, long, RomMode, bool), (uint crc, bool fixedTail, bool blank)>();
         var results = new List<SetResult>();
         int done = 0;
         foreach (var set in db.Sets)
@@ -129,17 +132,23 @@ public static class Identifier
                         fx = CartImage.Fix5838Tail(data);
                         if (fx) crc = Crc32.Compute(data);
                     }
-                    v = (crc, fx);
+                    bool blank = data.Length > 0 && (data.All(x => x == 0xFF) || data.All(x => x == 0x00));
+                    v = (crc, fx, blank);
                     cache[key] = v;
                 }
-                sr.Roms.Add(new RomResult { Entry = e, Crc = v.crc, Match = v.crc == e.Crc, Fixed5838 = v.fixedTail });
+                sr.Roms.Add(new RomResult { Entry = e, Crc = v.crc, Match = v.crc == e.Crc, Fixed5838 = v.fixedTail, Blank = v.blank });
             }
             results.Add(sr);
             progress?.Report(++done * 100 / db.Sets.Count);
         }
+        // order: complete sets first, then by matches of real (non-blank) files, then by ratio
         results.Sort((a, b) =>
         {
-            int c = b.Matches.CompareTo(a.Matches);
+            int c = b.AllMatch.CompareTo(a.AllMatch);
+            if (c != 0) return c;
+            c = b.RealMatches.CompareTo(a.RealMatches);
+            if (c != 0) return c;
+            c = b.Matches.CompareTo(a.Matches);
             if (c != 0) return c;
             c = b.Ratio.CompareTo(a.Ratio);
             if (c != 0) return c;
